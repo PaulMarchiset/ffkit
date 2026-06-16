@@ -18,6 +18,15 @@ export async function pickVideoFiles(): Promise<string[]> {
   return typeof result === "string" ? [result] : [];
 }
 
+const IMAGE_FILTERS = [
+  { name: "Image", extensions: ["png", "jpg", "jpeg", "webp", "gif", "bmp", "tiff"] },
+];
+
+export async function pickImageFile(): Promise<string | null> {
+  const result = await open({ filters: IMAGE_FILTERS, multiple: false });
+  return typeof result === "string" ? result : null;
+}
+
 export async function pickOutputFile(defaultPath?: string): Promise<string | null> {
   const result = await save({
     defaultPath,

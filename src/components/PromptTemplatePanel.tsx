@@ -2,6 +2,7 @@ import type { FeatureTemplate } from "@/lib/ffmpeg-args";
 import type { FileInfo } from "@/lib/types";
 import { NumberPresetField } from "./NumberPresetField";
 import { TrimSelector } from "./TrimSelector";
+import { WatermarkSelector } from "./WatermarkSelector";
 
 interface Props {
   template: FeatureTemplate | null;
@@ -29,6 +30,13 @@ export function PromptTemplatePanel({
         inputFile={inputFile}
         startValue={values.start ?? ""}
         endValue={values.end ?? ""}
+        onChange={onValueChange}
+      />
+    ) : template.promptUi === "watermark" ? (
+      <WatermarkSelector
+        watermark={values.watermark ?? ""}
+        position={values.position ?? ""}
+        size={values.size ?? ""}
         onChange={onValueChange}
       />
     ) : (

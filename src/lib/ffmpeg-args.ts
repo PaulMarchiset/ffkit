@@ -1,4 +1,4 @@
-export const CATEGORIES = ["Compress", "Convert", "Resize", "Extract", "Edit"] as const;
+export const CATEGORIES = ["Compress", "Convert", "Scale", "Extract", "Clean", "Edit"] as const;
 export type Category = (typeof CATEGORIES)[number];
 
 /** A single user-supplied parameter substituted into a template command. */
@@ -36,8 +36,11 @@ export interface FeatureTemplate {
    * numeric inputs with preset chips; "timeRange" renders the Trim selection
    * timeline (waveform + draggable start/end handles). The timeRange UI expects
    * exactly a `start` and an `end` prompt holding "HH:MM:SS" timecodes.
+   * "watermark" renders the image picker + position grid (expects a `watermark`
+   * prompt holding the overlay image path and a `position` prompt holding the
+   * overlay x:y expression).
    */
-  promptUi?: "fields" | "timeRange";
+  promptUi?: "fields" | "timeRange" | "watermark";
 }
 
 export const DEFAULT_TEMPLATE_ID = "compress-h264";
@@ -45,14 +48,14 @@ export const DEFAULT_TEMPLATE_ID = "compress-h264";
 export const FEATURE_TEMPLATES: FeatureTemplate[] = [
   {
     id: DEFAULT_TEMPLATE_ID,
-    label: "H.264",
+    label: "Standard (H.264)",
     category: "Compress",
     command: "ffmpeg -i {input} -c:v libx264 -crf 23 -preset medium -c:a aac -b:a 128k {output}",
     ext: "mp4",
   },
   {
     id: "compress-h265",
-    label: "H.265",
+    label: "Efficient (H.265)",
     category: "Compress",
     command: "ffmpeg -i {input} -c:v libx265 -crf 28 -preset medium -c:a aac -b:a 128k {output}",
     ext: "mp4",
@@ -82,7 +85,7 @@ export const FEATURE_TEMPLATES: FeatureTemplate[] = [
   {
     id: "resize-1080p",
     label: "1080p",
-    category: "Resize",
+    category: "Scale",
     command:
       "ffmpeg -i {input} -vf scale=-2:1080 -c:v libx264 -crf 23 -c:a copy {output}",
     ext: "mp4",
@@ -90,7 +93,7 @@ export const FEATURE_TEMPLATES: FeatureTemplate[] = [
   {
     id: "resize-720p",
     label: "720p",
-    category: "Resize",
+    category: "Scale",
     command:
       "ffmpeg -i {input} -vf scale=-2:720 -c:v libx264 -crf 23 -c:a copy {output}",
     ext: "mp4",
@@ -98,7 +101,7 @@ export const FEATURE_TEMPLATES: FeatureTemplate[] = [
   {
     id: "resize-480p",
     label: "480p",
-    category: "Resize",
+    category: "Scale",
     command:
       "ffmpeg -i {input} -vf scale=-2:480 -c:v libx264 -crf 23 -c:a copy {output}",
     ext: "mp4",
@@ -123,7 +126,7 @@ export const FEATURE_TEMPLATES: FeatureTemplate[] = [
     // source container — see report's "ambiguous" note.
     id: "strip-audio",
     label: "Strip audio",
-    category: "Extract",
+    category: "Clean",
     command: "ffmpeg -i {input} -an -c:v copy {output}",
     ext: "mp4",
   },
@@ -132,7 +135,7 @@ export const FEATURE_TEMPLATES: FeatureTemplate[] = [
     // mp4 (matches prior behavior); see report's "ambiguous" note.
     id: "strip-video",
     label: "Strip video",
-    category: "Extract",
+    category: "Clean",
     command: "ffmpeg -i {input} -vn -c:a copy {output}",
     ext: "mp4",
   },
@@ -168,9 +171,36 @@ export const FEATURE_TEMPLATES: FeatureTemplate[] = [
     ],
   },
   {
+    // Two inputs: the clip + the overlay image. The image path is quoted so a
+    // path with spaces survives the backend tokenizer (it substitutes the value
+    // here, then the backend tokenizes honoring quotes). overlay re-encodes the
+    // video, so audio is copied. `position` is an x:y overlay expression.
+    id: "watermark",
+    label: "Watermark",
+    category: "Edit",
+    command:
+      "ffmpeg -i {input} -i \"{watermark}\" -filter_complex \"[1:v][0:v]scale2ref=w=main_w*{size}:h=ih*main_w*{size}/iw[wm][base];[base][wm]overlay={position}\" -c:v libx264 -crf 23 -c:a copy {output}",
+    ext: "mp4",
+    promptUi: "watermark",
+    prompts: [
+      { key: "watermark", label: "Watermark image", placeholder: "" },
+      { key: "position", label: "Position", placeholder: "W-w-10:H-h-10" },
+      { key: "size", label: "Size", placeholder: "0.12" },
+    ],
+  },
+  {
+    // Strip global container metadata (title, comment, encoder tags, GPS, …) by
+    // remapping metadata to nothing, while copying the streams untouched.
+    id: "remove-metadata",
+    label: "Metadata",
+    category: "Clean",
+    command: "ffmpeg -i {input} -map_metadata -1 -c copy {output}",
+    ext: "mp4",
+  },
+  {
     id: "gif",
     label: "GIF",
-    category: "Edit",
+    category: "Convert",
     command:
       "ffmpeg -i {input} -vf fps={fps},scale={width}:-1:flags=lanczos -c:v gif {output}",
     ext: "gif",

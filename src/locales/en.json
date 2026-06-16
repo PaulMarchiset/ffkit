@@ -93,13 +93,14 @@
   "category": {
     "Compress": "Compress",
     "Convert": "Convert",
-    "Resize": "Resize",
+    "Scale": "Scale",
     "Extract": "Extract",
+    "Clean": "Clean",
     "Edit": "Edit"
   },
   "feature": {
-    "compress-h264": "H.264",
-    "compress-h265": "H.265",
+    "compress-h264": "Standard (H.264)",
+    "compress-h265": "Efficient (H.265)",
     "to-mp4": "to MP4",
     "to-webm": "to WebM (VP9)",
     "to-mov": "to MOV",
@@ -112,7 +113,27 @@
     "strip-video": "Strip video",
     "trim": "Trim",
     "framerate": "Framerate",
-    "gif": "GIF"
+    "gif": "GIF",
+    "watermark": "Watermark",
+    "remove-metadata": "Metadata"
+  },
+  "watermark": {
+    "image": "Watermark image",
+    "choose": "Choose image…",
+    "position": "Position",
+    "pos": {
+      "top-left": "Top left",
+      "top-right": "Top right",
+      "center": "Center",
+      "bottom-left": "Bottom left",
+      "bottom-right": "Bottom right"
+    },
+    "size": "Size",
+    "sizes": {
+      "small": "Small",
+      "medium": "Medium",
+      "large": "Large"
+    }
   },
   "field": {
     "fps": "Frames per second",

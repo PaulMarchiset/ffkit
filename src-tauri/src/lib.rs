@@ -2,7 +2,7 @@ pub mod commands;
 pub mod ffmpeg;
 pub mod state;
 
-use commands::{encoders, estimate, jobs, probe, settings, system, waveform};
+use commands::{encoders, estimate, jobs, presets, probe, settings, system, waveform};
 use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -34,6 +34,12 @@ pub fn run() {
             jobs::clear_job,
             settings::get_settings,
             settings::set_settings,
+            presets::list_presets,
+            presets::save_preset,
+            presets::update_preset,
+            presets::rename_preset,
+            presets::delete_preset,
+            presets::apply_preset,
             system::open_path,
             system::open_url,
         ])

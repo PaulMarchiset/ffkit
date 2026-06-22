@@ -56,7 +56,10 @@ export interface JobInputMeta {
 export interface BatchItem {
   jobId: string;
   file: FileInfo;
-  quality: Quality;
+  /** Quality preset, when the batch ran via the quality buttons. */
+  quality?: Quality;
+  /** Human label (e.g. a saved-preset name) shown instead of the quality. */
+  label?: string;
   outputPath: string;
 }
 
@@ -117,6 +120,51 @@ export interface Settings {
   theme: Theme;
   /** UI language: follow the OS, or force English/French. Defaults to system. */
   language: LanguagePref;
+}
+
+/** An asset bundled with a preset (e.g. a watermark image), referenced in the
+ *  command by a `{asset:<key>}` placeholder and copied into preset storage. */
+export interface PresetAsset {
+  key: string;
+  file: string;
+}
+
+/** A saved custom Advanced-mode recipe: the (possibly hand-edited) ffmpeg
+ *  command + output container, the structured params it derived from, and any
+ *  bundled assets. Stored outside settings (see commands/presets.rs). */
+export interface Preset {
+  id: string;
+  name: string;
+  /** Epoch-millis string. */
+  createdAt: string;
+  version: number;
+  featureId?: string;
+  params: Record<string, string>;
+  assets: PresetAsset[];
+  ext: string;
+  command: string;
+}
+
+/** Save payload: the command still has concrete asset paths; the backend copies
+ *  each `assets[].sourcePath` and rewrites it to a `{asset:<key>}` placeholder. */
+export interface NewPreset {
+  name: string;
+  featureId?: string;
+  params: Record<string, string>;
+  ext: string;
+  command: string;
+  assets: { key: string; sourcePath: string }[];
+}
+
+/** A preset resolved for use: asset placeholders replaced with the absolute path
+ *  of the on-disk copy. */
+export interface ResolvedPreset {
+  id: string;
+  name: string;
+  featureId?: string;
+  params: Record<string, string>;
+  ext: string;
+  command: string;
 }
 
 export interface JobProgressEvent {

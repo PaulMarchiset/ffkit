@@ -57,7 +57,7 @@
     "mixedFormat": "formats mixtes",
     "addFiles": "Ajouter des fichiers",
     "addClips": "Ajouter des clips",
-    "removeAll": "Tout supprimer",
+    "removeSelected": "Supprimer la sélection",
     "convertAll": "Tout convertir",
     "selectedCount": "{{count}} sélectionné(s)",
     "apply": "Appliquer :",
@@ -147,6 +147,25 @@
     "helpBefore": "Utilisez",
     "helpMid": "et",
     "helpAfter": "comme variables du chemin."
+  },
+  "preset": {
+    "menu": "Préréglages",
+    "yourPresets": "Vos préréglages",
+    "saveCurrent": "Enregistrer les réglages actuels…",
+    "save": "Enregistrer",
+    "rename": "Renommer",
+    "delete": "Supprimer le préréglage",
+    "update": "Mettre à jour",
+    "updateNamed": "Mettre à jour « {{name}} »",
+    "namePlaceholder": "Nom du préréglage",
+    "applyToAll": "Appliquer le préréglage à tout :",
+    "summary": {
+      "noAudio": "sans audio",
+      "noVideo": "sans vidéo",
+      "watermark": "Filigrane",
+      "trim": "Découpe",
+      "metadata": "Métadonnées nettoyées"
+    }
   },
   "trim": {
     "selection": "Sélection",

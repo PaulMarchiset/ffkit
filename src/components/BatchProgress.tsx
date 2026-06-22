@@ -149,7 +149,7 @@ function BatchRow({ item, state, progress, size, error, onCancel }: RowProps) {
         <div className="flex items-center gap-2">
           <span className="truncate text-sm text-fg">{basename(item.file.name)}</span>
           <span className="flex-shrink-0 text-xs text-muted">
-            {t(`quality.${item.quality}.label`)}
+            {item.label ?? (item.quality ? t(`quality.${item.quality}.label`) : "")}
           </span>
         </div>
         {state === "running" && (

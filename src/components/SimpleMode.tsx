@@ -11,8 +11,10 @@ import { filesService } from "@/lib/services/filesService";
 import { jobsService } from "@/lib/services/jobsService";
 import { pickVideoFiles, pickOutputFile, pickOutputFolder } from "@/lib/dialogs";
 import { useFileDrop } from "@/lib/useFileDrop";
-import { defaultOutputPath } from "@/lib/path";
+import { defaultOutputPath, replaceExtension } from "@/lib/path";
 import { useSettings } from "@/lib/settingsContext";
+import { usePresets } from "@/lib/presetsContext";
+import { cn } from "@/lib/cn";
 import type {
   BatchItem,
   FileInfo,
@@ -33,8 +35,11 @@ interface Props {
 export function SimpleMode({ onBatchStart, onJobStart, resetNonce }: Props) {
   const { t } = useTranslation();
   const { settings } = useSettings();
+  const { presets, apply: applyPresetCtx } = usePresets();
 
   const [files, setFiles] = useState<FileInfo[]>([]);
+  // Saved preset to run across the whole batch (instead of the quality buttons).
+  const [batchPresetId, setBatchPresetId] = useState<string | null>(null);
   const [overrides, setOverrides] = useState<Record<string, Quality>>({});
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [globalQuality, setGlobalQuality] = useState<Quality>(
@@ -52,6 +57,10 @@ export function SimpleMode({ onBatchStart, onJobStart, resetNonce }: Props) {
   const [showAdvanced, setShowAdvanced] = useState(false);
 
   const namingPattern = settings?.outputNaming ?? "{name}_ffkit";
+
+  // The active batch preset, resolved against the live list so a deleted preset
+  // silently falls back to quality mode.
+  const batchPreset = presets.find((p) => p.id === batchPresetId) ?? null;
 
   // A lone file gets the original single-file card + single-job flow ("old look").
   const singleFile = files.length === 1 ? files[0] : null;
@@ -83,6 +92,7 @@ export function SimpleMode({ onBatchStart, onJobStart, resetNonce }: Props) {
     setFiles([]);
     setOverrides({});
     setSelected(new Set());
+    setBatchPresetId(null);
     setError(null);
   }, [resetNonce]);
 
@@ -118,9 +128,33 @@ export function SimpleMode({ onBatchStart, onJobStart, resetNonce }: Props) {
     if (paths.length > 0) await addPaths(paths);
   }
 
-  function removeAll() {
-    setFiles([]);
-    setOverrides({});
+  // "Click to change" on a single file: replace the selection rather than append.
+  async function handleChangeFile() {
+    const paths = await pickVideoFiles();
+    if (paths.length === 0) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const probed = await Promise.all(paths.map((p) => filesService.probe(p)));
+      const seen = new Set<string>();
+      setFiles(probed.filter((f) => (seen.has(f.path) ? false : (seen.add(f.path), true))));
+      setOverrides({});
+      setSelected(new Set());
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function removeSelected() {
+    if (selected.size === 0) return;
+    setFiles((prev) => prev.filter((f) => !selected.has(f.path)));
+    setOverrides((prev) => {
+      const next = { ...prev };
+      for (const path of selected) delete next[path];
+      return next;
+    });
     setSelected(new Set());
     setError(null);
   }
@@ -211,22 +245,46 @@ export function SimpleMode({ onBatchStart, onJobStart, resetNonce }: Props) {
     setError(null);
     setConverting(true);
     try {
-      const specs: JobSpec[] = files.map((f) => {
-        const quality = overrides[f.path] ?? globalQuality;
-        return {
+      const durationOf = (f: FileInfo) =>
+        f.duration != null ? Math.round(f.duration * 1000) : undefined;
+
+      let specs: JobSpec[];
+      let label: string | undefined;
+      let qualities: (Quality | undefined)[];
+
+      if (batchPreset) {
+        // One saved preset run on every file: resolve once (asset placeholders →
+        // on-disk paths) and reuse the raw command, swapping the output ext.
+        const resolved = await applyPresetCtx(batchPreset.id);
+        label = resolved.name;
+        qualities = files.map(() => undefined);
+        specs = files.map((f) => ({
           inputPath: f.path,
-          outputPath: defaultOutputPath(f.path, namingPattern, outputFolder, quality),
+          outputPath: replaceExtension(
+            defaultOutputPath(f.path, namingPattern, outputFolder),
+            resolved.ext,
+          ),
+          mode: "raw",
+          rawTemplate: resolved.command,
+          totalDurationMs: durationOf(f),
+        }));
+      } else {
+        qualities = files.map((f) => overrides[f.path] ?? globalQuality);
+        specs = files.map((f, i) => ({
+          inputPath: f.path,
+          outputPath: defaultOutputPath(f.path, namingPattern, outputFolder, qualities[i]),
           mode: "preset",
-          quality,
-          totalDurationMs:
-            f.duration != null ? Math.round(f.duration * 1000) : undefined,
-        };
-      });
+          quality: qualities[i],
+          totalDurationMs: durationOf(f),
+        }));
+      }
+
       const ids = await jobsService.startBatch(specs);
       const items: BatchItem[] = ids.map((jobId, i) => ({
         jobId,
         file: files[i],
-        quality: specs[i].quality as Quality,
+        quality: qualities[i],
+        label,
         outputPath: specs[i].outputPath,
       }));
       onBatchStart(items);
@@ -259,7 +317,7 @@ export function SimpleMode({ onBatchStart, onJobStart, resetNonce }: Props) {
           <>
             <FileCard
               file={singleFile}
-              onClick={handleAddFiles}
+              onClick={handleChangeFile}
               onConvert={handleConvertSingle}
               converting={converting}
               outputPath={singleOutput}
@@ -291,13 +349,45 @@ export function SimpleMode({ onBatchStart, onJobStart, resetNonce }: Props) {
             onApplyQuality={applyQuality}
             onChangeOutputFolder={handleChangeOutputFolder}
             onConvertAll={handleConvertAll}
-            onRemoveAll={removeAll}
+            onRemoveSelected={removeSelected}
           />
+        )}
+
+        {files.length > 1 && presets.length > 0 && (
+          <div className="flex items-center justify-center gap-1.5 flex-wrap">
+            <span className="mr-1 text-xs text-muted">{t("preset.applyToAll")}</span>
+            {presets.map((p) => (
+              <button
+                key={p.id}
+                onClick={() =>
+                  setBatchPresetId((id) => (id === p.id ? null : p.id))
+                }
+                className={cn(
+                  "px-3 py-1.5 rounded-md border text-sm transition-colors",
+                  batchPreset?.id === p.id
+                    ? "border-transparent bg-surface-2 text-fg"
+                    : "border-border text-subtle hover:text-fg hover:border-border-hover",
+                )}
+              >
+                {p.name}
+              </button>
+            ))}
+          </div>
         )}
 
         <div className="grid grid-cols-[1fr_auto_1fr] items-center">
           <div />
-          <QualityButtons value={globalQuality} onChange={setGlobalQuality} />
+          {/* In preset mode the quality buttons are dimmed; clicking one returns
+              the batch to per-file quality. */}
+          <div className={cn("transition-opacity", batchPreset && "opacity-40")}>
+            <QualityButtons
+              value={globalQuality}
+              onChange={(q) => {
+                setGlobalQuality(q);
+                setBatchPresetId(null);
+              }}
+            />
+          </div>
           <div className="flex justify-end">
             <button
               onClick={() => setShowAdvanced((v) => !v)}

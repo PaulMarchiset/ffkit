@@ -41,6 +41,7 @@
 
   --font-serif: "Sirba", Georgia, "Times New Roman", serif;
   --font-sans: "PP Mori", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 /* Light theme — applied when `.light` is on <html> (see settingsContext). The
@@ -85,6 +86,15 @@
 
 /* Bundled fonts live in public/assets/fonts/ — they ship inside the Tauri build.
    local(...) lets us prefer a system-installed copy if present. */
+@font-face {
+  font-family: "Geist Mono";
+  src: local("Geist Mono"),
+       url("/assets/fonts/GeistMono-VariableFont_wght.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 @font-face {
   font-family: "Sirba";
   src: local("Sirba"), url("/assets/fonts/Sirba-Regular.ttf") format("truetype");

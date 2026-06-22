@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/cn";
 import { FEATURE_TEMPLATES, CATEGORIES, type Category, type FeatureTemplate } from "@/lib/ffmpeg-args";
@@ -6,17 +6,22 @@ import { FEATURE_TEMPLATES, CATEGORIES, type Category, type FeatureTemplate } fr
 interface Props {
   onSelect: (template: FeatureTemplate) => void;
   activeId?: string;
+  /** Rendered opposite the category tabs (e.g. the saved-presets menu). */
+  rightSlot?: ReactNode;
+  /** Rendered opposite the template pills (e.g. the "Update preset" action). */
+  templateRightSlot?: ReactNode;
 }
 
-export function FeatureButtons({ onSelect, activeId }: Props) {
+export function FeatureButtons({ onSelect, activeId, rightSlot, templateRightSlot }: Props) {
   const { t } = useTranslation();
   const [activeCategory, setActiveCategory] = useState<Category>(CATEGORIES[0]);
   const filtered = FEATURE_TEMPLATES.filter((t) => t.category === activeCategory);
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex gap-1.5 flex-wrap">
-        {CATEGORIES.map((cat) => (
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex gap-1.5 flex-wrap">
+          {CATEGORIES.map((cat) => (
           <button
             key={cat}
             onClick={() => setActiveCategory(cat)}
@@ -30,22 +35,27 @@ export function FeatureButtons({ onSelect, activeId }: Props) {
             {t(`category.${cat}`)}
           </button>
         ))}
+        </div>
+        {rightSlot}
       </div>
-      <div className="inline-flex self-start gap-1 p-1 rounded-[10px] bg-surface-2 border border-border-soft light:border-transparent">
-        {filtered.map((tpl) => (
-          <button
-            key={tpl.id}
-            onClick={() => onSelect(tpl)}
-            className={cn(
-              "inline-flex items-center justify-center h-7 px-3 rounded-[7px] text-sm transition-colors",
-              activeId === tpl.id
-                ? "bg-elevate-4 text-fg"
-                : "text-muted hover:text-fg",
-            )}
-          >
-            {t(`feature.${tpl.id}`)}
-          </button>
-        ))}
+      <div className="flex items-center justify-between gap-2">
+        <div className="inline-flex gap-1 p-1 rounded-[10px] bg-surface-2 border border-border-soft light:border-transparent">
+          {filtered.map((tpl) => (
+            <button
+              key={tpl.id}
+              onClick={() => onSelect(tpl)}
+              className={cn(
+                "inline-flex items-center justify-center h-7 px-3 rounded-[7px] text-sm transition-colors",
+                activeId === tpl.id
+                  ? "bg-elevate-4 text-fg"
+                  : "text-muted hover:text-fg",
+              )}
+            >
+              {t(`feature.${tpl.id}`)}
+            </button>
+          ))}
+        </div>
+        {templateRightSlot}
       </div>
     </div>
   );

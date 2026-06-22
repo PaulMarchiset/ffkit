@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { FeatureButtons } from "./FeatureButtons";
+import { PresetMenu } from "./PresetMenu";
 import { CommandEditor } from "./CommandEditor";
 import { ConfirmOverwritePanel } from "./ConfirmOverwritePanel";
 import { PromptTemplatePanel } from "./PromptTemplatePanel";
 import { jobsService } from "@/lib/services/jobsService";
-import type { FileInfo, JobInputMeta } from "@/lib/types";
+import { usePresets } from "@/lib/presetsContext";
+import type { FileInfo, JobInputMeta, NewPreset, Preset } from "@/lib/types";
 import { useCommandState } from "@/lib/useCommandState";
 import { usePromptTemplate } from "@/lib/usePromptTemplate";
 import {
@@ -12,10 +14,12 @@ import {
   defaultCommandTemplate,
   defaultPromptValues,
   defaultTemplateExt,
+  FEATURE_TEMPLATES,
   type FeatureTemplate,
 } from "@/lib/ffmpeg-args";
 import { replaceExtension } from "@/lib/path";
-import { Zap } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { RefreshCw, Zap } from "lucide-react";
 
 interface Props {
   inputFile: FileInfo | null;
@@ -24,9 +28,16 @@ interface Props {
 }
 
 export function AdvancedMode({ inputFile, outputPath, onJobStart }: Props) {
+  const { t } = useTranslation();
   const cmd = useCommandState(defaultCommandTemplate());
   const prompts = usePromptTemplate();
-  const [activePresetId, setActivePresetId] = useState<string | null>(null);
+  // The selected saved preset — drives the dropdown checkmark/trigger and the
+  // "Update preset" action. Deliberately NOT cleared when the user browses
+  // categories or picks a template, so edits can still be saved back to it.
+  const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null);
+  // The built-in feature the current command derives from: highlights the
+  // template pill and is stored as a preset's `featureId` on save/update.
+  const [featureId, setFeatureId] = useState<string | null>(null);
   // Output container extension for the active template. Seeded from the default
   // template (mp4, matching the default command) and updated on each selection;
   // the run output path's extension is derived from this so the file name
@@ -34,9 +45,17 @@ export function AdvancedMode({ inputFile, outputPath, onJobStart }: Props) {
   const [activeExt, setActiveExt] = useState(defaultTemplateExt());
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const {
+    presets,
+    save: savePresetCtx,
+    update: updatePresetCtx,
+    rename: renamePresetCtx,
+    remove: removePresetCtx,
+    apply: applyPresetCtx,
+  } = usePresets();
 
   function handleFeatureSelect(template: FeatureTemplate) {
-    setActivePresetId(template.id);
+    setFeatureId(template.id);
     setActiveExt(template.ext);
     if (template.prompts && template.prompts.length > 0) {
       // Seed defaults and reflect the fully substituted command immediately;
@@ -55,6 +74,83 @@ export function AdvancedMode({ inputFile, outputPath, onJobStart }: Props) {
     if (prompts.pending) {
       const next = { ...prompts.values, [key]: value };
       cmd.forceApply(applyPromptValues(prompts.pending.command, next));
+    }
+  }
+
+  // Apply a saved preset: resolve its asset placeholders to on-disk paths, drop
+  // the command into the editor, and leave structured (prompt) mode — it's a raw
+  // command now. The chip highlights via `activePresetId`.
+  async function handleApplyPreset(preset: Preset) {
+    setError(null);
+    try {
+      const resolved = await applyPresetCtx(preset.id);
+      prompts.cancel();
+      setSelectedPresetId(preset.id);
+      setFeatureId(resolved.featureId ?? null);
+      setActiveExt(resolved.ext);
+      cmd.requestApply(resolved.command);
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+
+  // Snapshot the current editor state as a preset payload. Bundles asset-valued
+  // params (e.g. the watermark image) declared by the underlying feature,
+  // skipping empty values and already-bundled placeholders.
+  function buildPayload(name: string): NewPreset {
+    const template = featureId
+      ? FEATURE_TEMPLATES.find((t) => t.id === featureId)
+      : undefined;
+    const assets = (template?.assetKeys ?? [])
+      .map((key) => ({ key, sourcePath: prompts.values[key] ?? "" }))
+      .filter((a) => a.sourcePath.trim() !== "" && !a.sourcePath.startsWith("{asset:"));
+    return {
+      name,
+      featureId: featureId ?? undefined,
+      params: prompts.values,
+      ext: activeExt,
+      command: cmd.command,
+      assets,
+    };
+  }
+
+  async function handleSavePreset(name: string) {
+    setError(null);
+    try {
+      const saved = await savePresetCtx(buildPayload(name));
+      // The freshly-saved preset becomes the selection (so "Update" targets it).
+      setSelectedPresetId(saved.id);
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+
+  // Overwrite an existing preset (its name is kept) with the current settings,
+  // then re-baseline the editor so it reads as "saved".
+  async function handleUpdatePreset(preset: Preset) {
+    setError(null);
+    try {
+      await updatePresetCtx(preset.id, buildPayload(preset.name));
+      cmd.forceApply(cmd.command);
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+
+  async function handleDeletePreset(id: string) {
+    try {
+      await removePresetCtx(id);
+      if (selectedPresetId === id) setSelectedPresetId(null);
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+
+  async function handleRenamePreset(id: string, name: string) {
+    try {
+      await renamePresetCtx(id, name);
+    } catch (e) {
+      setError(String(e));
     }
   }
 
@@ -92,9 +188,38 @@ export function AdvancedMode({ inputFile, outputPath, onJobStart }: Props) {
     }
   }
 
+  // The currently-applied saved preset (if any) — surfaces the "Update preset"
+  // action next to the template pills so edits can be saved back in place.
+  const activePreset = presets.find((p) => p.id === selectedPresetId) ?? null;
+
   return (
     <div className="flex flex-col gap-3">
-      <FeatureButtons onSelect={handleFeatureSelect} activeId={activePresetId ?? undefined} />
+      <FeatureButtons
+        onSelect={handleFeatureSelect}
+        activeId={featureId ?? undefined}
+        rightSlot={
+          <PresetMenu
+            presets={presets}
+            activeId={selectedPresetId ?? undefined}
+            onApply={handleApplyPreset}
+            onRename={handleRenamePreset}
+            onDelete={handleDeletePreset}
+            onSave={handleSavePreset}
+            canSave={cmd.command.trim() !== ""}
+          />
+        }
+        templateRightSlot={
+          activePreset ? (
+            <button
+              onClick={() => handleUpdatePreset(activePreset)}
+              className="inline-flex flex-shrink-0 items-center gap-1.5 h-8 px-2 rounded-[9px] text-sm text-accent hover:bg-surface-2 transition-colors"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              {t("preset.update")}
+            </button>
+          ) : undefined
+        }
+      />
 
       <ConfirmOverwritePanel
         visible={cmd.isPendingOverwrite}

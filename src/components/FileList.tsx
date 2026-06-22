@@ -31,7 +31,7 @@ interface Props {
   onApplyQuality: (choice: QualityChoice) => void;
   onChangeOutputFolder: () => void;
   onConvertAll: () => void;
-  onRemoveAll: () => void;
+  onRemoveSelected: () => void;
 }
 
 const APPLY_CHOICES: QualityChoice[] = ["low", "medium", "lossless", "default"];
@@ -52,7 +52,7 @@ export function FileList({
   onApplyQuality,
   onChangeOutputFolder,
   onConvertAll,
-  onRemoveAll,
+  onRemoveSelected,
 }: Props) {
   const { t } = useTranslation();
 
@@ -185,10 +185,11 @@ export function FileList({
         </div>
 
         <button
-          onClick={onRemoveAll}
-          title={t("batch.removeAll")}
-          aria-label={t("batch.removeAll")}
-          className="ml-auto p-1.5 rounded-md border border-border text-muted hover:text-red-400 hover:border-border-hover transition-colors"
+          onClick={onRemoveSelected}
+          disabled={selected.size === 0}
+          title={t("batch.removeSelected")}
+          aria-label={t("batch.removeSelected")}
+          className="ml-auto p-1.5 rounded-md border border-border text-muted hover:text-red-400 hover:border-border-hover disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-muted disabled:hover:border-border transition-colors"
         >
           <Trash2 className="w-3.5 h-3.5" />
         </button>

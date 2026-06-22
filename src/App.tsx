@@ -12,6 +12,7 @@ import { WindowControls } from "@/components/WindowControls";
 import { UpdateBanner } from "@/components/UpdateBanner";
 import { filesService } from "@/lib/services/filesService";
 import { JobsProvider, useJobsList } from "@/lib/jobsContext";
+import { PresetsProvider } from "@/lib/presetsContext";
 import { useAppBootstrap } from "@/lib/useAppBootstrap";
 import { SettingsProvider } from "@/lib/settingsContext";
 import { UpdaterProvider } from "@/lib/updaterContext";
@@ -187,9 +188,11 @@ export default function App() {
   return (
     <SettingsProvider>
       <UpdaterProvider>
-        <JobsProvider>
-          <AppShell />
-        </JobsProvider>
+        <PresetsProvider>
+          <JobsProvider>
+            <AppShell />
+          </JobsProvider>
+        </PresetsProvider>
       </UpdaterProvider>
     </SettingsProvider>
   );

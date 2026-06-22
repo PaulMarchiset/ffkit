@@ -41,6 +41,12 @@ export interface FeatureTemplate {
    * overlay x:y expression).
    */
   promptUi?: "fields" | "timeRange" | "watermark";
+  /**
+   * Prompt keys whose values are file paths to *bundle* when saved as a custom
+   * preset (e.g. the watermark image). The backend copies these into the preset's
+   * asset folder and rewrites the path to a `{asset:<key>}` placeholder.
+   */
+  assetKeys?: string[];
 }
 
 export const DEFAULT_TEMPLATE_ID = "compress-h264";
@@ -182,6 +188,7 @@ export const FEATURE_TEMPLATES: FeatureTemplate[] = [
       "ffmpeg -i {input} -i \"{watermark}\" -filter_complex \"[1:v][0:v]scale2ref=w=main_w*{size}:h=ih*main_w*{size}/iw[wm][base];[base][wm]overlay={position}\" -c:v libx264 -crf 23 -c:a copy {output}",
     ext: "mp4",
     promptUi: "watermark",
+    assetKeys: ["watermark"],
     prompts: [
       { key: "watermark", label: "Watermark image", placeholder: "" },
       { key: "position", label: "Position", placeholder: "W-w-10:H-h-10" },

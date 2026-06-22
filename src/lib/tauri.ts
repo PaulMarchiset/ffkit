@@ -8,6 +8,9 @@ import type {
   JobProgressEvent,
   JobSpec,
   JobStatus,
+  NewPreset,
+  Preset,
+  ResolvedPreset,
   Settings,
 } from "@/lib/types";
 
@@ -43,6 +46,23 @@ export const getSettings = () => invoke<Settings>("get_settings");
 
 export const setSettings = (settings: Settings) =>
   invoke<void>("set_settings", { settings });
+
+export const listPresets = () => invoke<Preset[]>("list_presets");
+
+export const savePreset = (preset: NewPreset) =>
+  invoke<Preset>("save_preset", { preset });
+
+export const updatePreset = (id: string, preset: NewPreset) =>
+  invoke<Preset>("update_preset", { id, preset });
+
+export const renamePreset = (id: string, name: string) =>
+  invoke<void>("rename_preset", { id, name });
+
+export const deletePreset = (id: string) =>
+  invoke<void>("delete_preset", { id });
+
+export const applyPreset = (id: string) =>
+  invoke<ResolvedPreset>("apply_preset", { id });
 
 export const openPath = (path: string) => invoke<void>("open_path", { path });
 

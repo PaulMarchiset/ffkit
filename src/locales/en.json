@@ -57,7 +57,7 @@
     "mixedFormat": "mixed format",
     "addFiles": "Add files",
     "addClips": "Add clips",
-    "removeAll": "Remove all clips",
+    "removeSelected": "Remove selected clips",
     "convertAll": "Convert all",
     "selectedCount": "{{count}} selected",
     "apply": "Apply:",
@@ -147,6 +147,25 @@
     "helpBefore": "Use",
     "helpMid": "and",
     "helpAfter": "as path placeholders."
+  },
+  "preset": {
+    "menu": "Presets",
+    "yourPresets": "Your presets",
+    "saveCurrent": "Save current settings…",
+    "save": "Save",
+    "rename": "Rename",
+    "delete": "Delete preset",
+    "update": "Update",
+    "updateNamed": "Update “{{name}}”",
+    "namePlaceholder": "Preset name",
+    "applyToAll": "Apply preset to all:",
+    "summary": {
+      "noAudio": "no audio",
+      "noVideo": "no video",
+      "watermark": "Watermark",
+      "trim": "Trim",
+      "metadata": "Clean metadata"
+    }
   },
   "trim": {
     "selection": "Selection",

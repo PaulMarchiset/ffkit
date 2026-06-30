@@ -1,16 +1,23 @@
-import { useEffect, useRef, useState } from "react";
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
 import { ChevronDown, ChevronUp, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { FileDropZone } from "./FileDropZone";
 import { FileCard } from "./FileCard";
-import { FileList, type QualityChoice } from "./FileList";
+import { FileList } from "./FileList";
 import { QualityButtons } from "./QualityButtons";
 import { AdvancedMode } from "./AdvancedMode";
 import { HeroGreeting } from "./HeroGreeting";
-import { filesService } from "@/lib/services/filesService";
 import { jobsService } from "@/lib/services/jobsService";
 import { pickVideoFiles, pickOutputFile, pickOutputFolder } from "@/lib/dialogs";
 import { useFileDrop } from "@/lib/useFileDrop";
+import { useFileSelection } from "@/lib/useFileSelection";
 import { defaultOutputPath, replaceExtension } from "@/lib/path";
 import { useSettings } from "@/lib/settingsContext";
 import { usePresets } from "@/lib/presetsContext";
@@ -28,20 +35,27 @@ interface Props {
   onBatchStart: (items: BatchItem[]) => void;
   /** Single-job start, used by Advanced (raw) mode. */
   onJobStart: (jobId: string, outputPath: string, input?: JobInputMeta) => void;
-  /** Bumped by "Convert another" to clear the selected media (settings kept). */
-  resetNonce?: number;
 }
 
-export function SimpleMode({ onBatchStart, onJobStart, resetNonce }: Props) {
+/** Imperative handle so the shell can request "Convert another" (clear media). */
+export interface SimpleModeHandle {
+  /** Clear the selected media, keeping quality / advanced settings. */
+  reset: () => void;
+}
+
+export const SimpleMode = forwardRef<SimpleModeHandle, Props>(function SimpleMode(
+  { onBatchStart, onJobStart },
+  ref,
+) {
   const { t } = useTranslation();
   const { settings } = useSettings();
   const { presets, apply: applyPresetCtx } = usePresets();
 
-  const [files, setFiles] = useState<FileInfo[]>([]);
+  const selection = useFileSelection();
+  const { files, overrides } = selection;
+
   // Saved preset to run across the whole batch (instead of the quality buttons).
   const [batchPresetId, setBatchPresetId] = useState<string | null>(null);
-  const [overrides, setOverrides] = useState<Record<string, Quality>>({});
-  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [globalQuality, setGlobalQuality] = useState<Quality>(
     settings?.defaultQuality ?? "medium",
   );
@@ -51,8 +65,8 @@ export function SimpleMode({ onBatchStart, onJobStart, resetNonce }: Props) {
   // Explicit output path for the single-file (old-look) flow; recomputed from the
   // naming pattern as quality/folder change, overridable via the save dialog.
   const [singleOutput, setSingleOutput] = useState("");
-  const [loading, setLoading] = useState(false);
   const [converting, setConverting] = useState(false);
+  // Conversion errors (the collection's own probe errors live on `selection`).
   const [error, setError] = useState<string | null>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
 
@@ -85,120 +99,26 @@ export function SimpleMode({ onBatchStart, onJobStart, resetNonce }: Props) {
   }, [settings?.outputFolder]);
 
   // "Convert another": clear the media so the drop zone returns. Quality /
-  // advanced settings are intentionally kept. Guarded so initial render
-  // (nonce 0) doesn't clear anything.
-  useEffect(() => {
-    if (!resetNonce) return;
-    setFiles([]);
-    setOverrides({});
-    setSelected(new Set());
+  // advanced settings are intentionally kept.
+  const handleNewConversion = useCallback(() => {
+    selection.reset();
     setBatchPresetId(null);
     setError(null);
-  }, [resetNonce]);
+  }, [selection.reset]);
+  useImperativeHandle(ref, () => ({ reset: handleNewConversion }), [handleNewConversion]);
 
-  async function addPaths(paths: string[]) {
-    const known = new Set(files.map((f) => f.path));
-    const fresh = paths.filter((p) => !known.has(p));
-    if (fresh.length === 0) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const probed = await Promise.all(fresh.map((p) => filesService.probe(p)));
-      setFiles((prev) => {
-        const seen = new Set(prev.map((f) => f.path));
-        return [...prev, ...probed.filter((f) => !seen.has(f.path))];
-      });
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  // Stable drop handler: capture the latest addPaths via ref so the drop
-  // subscription needn't re-bind every render.
-  const addPathsRef = useRef(addPaths);
-  addPathsRef.current = addPaths;
-  const dragging = useFileDrop({
-    onDrop: (paths) => addPathsRef.current(paths),
-  });
+  // Stable add handler from the hook lets the drop subscription bind once.
+  const dragging = useFileDrop({ onDrop: selection.addPaths });
 
   async function handleAddFiles() {
     const paths = await pickVideoFiles();
-    if (paths.length > 0) await addPaths(paths);
+    if (paths.length > 0) await selection.addPaths(paths);
   }
 
   // "Click to change" on a single file: replace the selection rather than append.
   async function handleChangeFile() {
     const paths = await pickVideoFiles();
-    if (paths.length === 0) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const probed = await Promise.all(paths.map((p) => filesService.probe(p)));
-      const seen = new Set<string>();
-      setFiles(probed.filter((f) => (seen.has(f.path) ? false : (seen.add(f.path), true))));
-      setOverrides({});
-      setSelected(new Set());
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  function removeSelected() {
-    if (selected.size === 0) return;
-    setFiles((prev) => prev.filter((f) => !selected.has(f.path)));
-    setOverrides((prev) => {
-      const next = { ...prev };
-      for (const path of selected) delete next[path];
-      return next;
-    });
-    setSelected(new Set());
-    setError(null);
-  }
-
-  function removeFile(path: string) {
-    setFiles((prev) => prev.filter((f) => f.path !== path));
-    setOverrides((prev) => {
-      if (prev[path] == null) return prev;
-      const next = { ...prev };
-      delete next[path];
-      return next;
-    });
-    setSelected((prev) => {
-      if (!prev.has(path)) return prev;
-      const next = new Set(prev);
-      next.delete(path);
-      return next;
-    });
-  }
-
-  function toggleSelect(path: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(path)) next.delete(path);
-      else next.add(path);
-      return next;
-    });
-  }
-
-  function toggleSelectAll() {
-    setSelected((prev) =>
-      prev.size === files.length ? new Set() : new Set(files.map((f) => f.path)),
-    );
-  }
-
-  function applyQuality(choice: QualityChoice) {
-    setOverrides((prev) => {
-      const next = { ...prev };
-      for (const path of selected) {
-        if (choice === "default") delete next[path];
-        else next[path] = choice;
-      }
-      return next;
-    });
+    if (paths.length > 0) await selection.replaceWith(paths);
   }
 
   async function handleChangeOutputFolder() {
@@ -300,6 +220,8 @@ export function SimpleMode({ onBatchStart, onJobStart, resetNonce }: Props) {
   const advancedOutput = advancedFile
     ? defaultOutputPath(advancedFile.path, namingPattern, outputFolder, globalQuality)
     : "";
+  // Probe errors surface before any files exist; conversion errors only after.
+  const shownError = selection.error ?? error;
 
   return (
     <div className="flex flex-col items-center gap-6 max-w-2xl mx-auto w-full pt-[18vh] pb-8">
@@ -310,8 +232,8 @@ export function SimpleMode({ onBatchStart, onJobStart, resetNonce }: Props) {
           <FileDropZone
             onClick={handleAddFiles}
             dragging={dragging}
-            loading={loading}
-            error={error}
+            loading={selection.loading}
+            error={selection.error}
           />
         ) : singleFile ? (
           <>
@@ -337,19 +259,19 @@ export function SimpleMode({ onBatchStart, onJobStart, resetNonce }: Props) {
             files={files}
             overrides={overrides}
             globalQuality={globalQuality}
-            selected={selected}
+            selected={selection.selected}
             outputFolder={outputFolder}
             namingPattern={namingPattern}
-            loading={loading}
+            loading={selection.loading}
             converting={converting}
             onAddFiles={handleAddFiles}
-            onRemoveFile={removeFile}
-            onToggleSelect={toggleSelect}
-            onToggleSelectAll={toggleSelectAll}
-            onApplyQuality={applyQuality}
+            onRemoveFile={selection.removeFile}
+            onToggleSelect={selection.toggleSelect}
+            onToggleSelectAll={selection.toggleSelectAll}
+            onApplyQuality={selection.applyQuality}
             onChangeOutputFolder={handleChangeOutputFolder}
             onConvertAll={handleConvertAll}
-            onRemoveSelected={removeSelected}
+            onRemoveSelected={selection.removeSelected}
           />
         )}
 
@@ -403,7 +325,7 @@ export function SimpleMode({ onBatchStart, onJobStart, resetNonce }: Props) {
           </div>
         </div>
 
-        {hasFiles && error && <p className="text-sm text-red-400">{error}</p>}
+        {hasFiles && shownError && <p className="text-sm text-red-400">{shownError}</p>}
       </div>
 
       {showAdvanced && (
@@ -426,4 +348,4 @@ export function SimpleMode({ onBatchStart, onJobStart, resetNonce }: Props) {
       )}
     </div>
   );
-}
+});

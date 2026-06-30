@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Settings as SettingsIcon } from "lucide-react";
-import { SimpleMode } from "@/components/SimpleMode";
+import { SimpleMode, type SimpleModeHandle } from "@/components/SimpleMode";
 import { JobProgress } from "@/components/JobProgress";
 import { BatchProgress } from "@/components/BatchProgress";
 import { JobsDock } from "@/components/JobsDock";
@@ -35,9 +35,9 @@ function AppShell() {
   const [activeBatch, setActiveBatch] = useState<BatchItem[] | null>(null);
   const [showBatch, setShowBatch] = useState(false);
   const [showProgress, setShowProgress] = useState(false);
-  // Bumped to ask the (persistent) converter to clear its selected media while
-  // keeping quality/advanced settings — see "Convert another" below.
-  const [resetNonce, setResetNonce] = useState(0);
+  // The (persistent) converter is asked to clear its selected media — keeping
+  // quality/advanced settings — through this handle. See "Convert another".
+  const simpleModeRef = useRef<SimpleModeHandle>(null);
   const { encoders, encoderLoading } = useAppBootstrap();
   const { jobs: allJobs, dismiss: dismissJob } = useJobsList();
   const { t } = useTranslation();
@@ -70,7 +70,7 @@ function AppShell() {
   // the dock can reopen it; free the drop space for a new file.
   function backgroundBatch() {
     setShowBatch(false);
-    setResetNonce((n) => n + 1);
+    simpleModeRef.current?.reset();
   }
 
   // Return to the converter with a fresh drop zone — clears the selected media
@@ -81,7 +81,7 @@ function AppShell() {
     setShowProgress(false);
     setActiveBatch(null);
     setShowBatch(false);
-    setResetNonce((n) => n + 1);
+    simpleModeRef.current?.reset();
   }
 
   // Jobs shown in their own progress view are excluded from the dock to avoid
@@ -145,9 +145,9 @@ function AppShell() {
               state survive navigating away and back. */}
           <div className={cn(showMain ? undefined : "hidden")}>
             <SimpleMode
+              ref={simpleModeRef}
               onBatchStart={showBatchProgress}
               onJobStart={showJobProgress}
-              resetNonce={resetNonce}
             />
           </div>
           {/* Settings takes precedence over the progress views so it can be

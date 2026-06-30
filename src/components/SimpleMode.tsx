@@ -62,9 +62,10 @@ export const SimpleMode = forwardRef<SimpleModeHandle, Props>(function SimpleMod
   const [outputFolder, setOutputFolder] = useState<string | undefined>(
     settings?.outputFolder,
   );
-  // Explicit output path for the single-file (old-look) flow; recomputed from the
-  // naming pattern as quality/folder change, overridable via the save dialog.
-  const [singleOutput, setSingleOutput] = useState("");
+  // Per-file custom output paths, keyed by input path — parallel to the hook's
+  // quality overrides, so a destination the user picked by hand survives the
+  // single↔batch transitions instead of being recomputed away.
+  const [outputOverrides, setOutputOverrides] = useState<Record<string, string>>({});
   const [converting, setConverting] = useState(false);
   // Conversion errors (the collection's own probe errors live on `selection`).
   const [error, setError] = useState<string | null>(null);
@@ -82,13 +83,15 @@ export const SimpleMode = forwardRef<SimpleModeHandle, Props>(function SimpleMod
     ? (overrides[singleFile.path] ?? globalQuality)
     : globalQuality;
 
-  useEffect(() => {
-    if (singleFile) {
-      setSingleOutput(
-        defaultOutputPath(singleFile.path, namingPattern, outputFolder, singleQuality),
-      );
-    }
-  }, [singleFile, namingPattern, outputFolder, singleQuality]);
+  // Resolve a file's destination: an explicit per-file override wins, otherwise
+  // it's derived from the naming pattern / folder / quality. Deriving (instead
+  // of storing) is the fix for the old single-file flow, where a re-derivation
+  // effect silently clobbered a hand-picked path on any quality/folder change.
+  const outputPathFor = (file: FileInfo, quality?: Quality) =>
+    outputOverrides[file.path] ??
+    defaultOutputPath(file.path, namingPattern, outputFolder, quality);
+
+  const singleOutput = singleFile ? outputPathFor(singleFile, singleQuality) : "";
 
   // Seed the output folder from settings once it loads (only while untouched).
   const folderTouched = useRef(false);
@@ -103,6 +106,7 @@ export const SimpleMode = forwardRef<SimpleModeHandle, Props>(function SimpleMod
   const handleNewConversion = useCallback(() => {
     selection.reset();
     setBatchPresetId(null);
+    setOutputOverrides({});
     setError(null);
   }, [selection.reset]);
   useImperativeHandle(ref, () => ({ reset: handleNewConversion }), [handleNewConversion]);
@@ -116,9 +120,13 @@ export const SimpleMode = forwardRef<SimpleModeHandle, Props>(function SimpleMod
   }
 
   // "Click to change" on a single file: replace the selection rather than append.
+  // The old file is gone, so drop its custom output along with it.
   async function handleChangeFile() {
     const paths = await pickVideoFiles();
-    if (paths.length > 0) await selection.replaceWith(paths);
+    if (paths.length > 0) {
+      setOutputOverrides({});
+      await selection.replaceWith(paths);
+    }
   }
 
   async function handleChangeOutputFolder() {
@@ -130,8 +138,12 @@ export const SimpleMode = forwardRef<SimpleModeHandle, Props>(function SimpleMod
   }
 
   async function handleChangeSingleOutput() {
+    if (!singleFile) return;
     const path = await pickOutputFile(singleOutput || undefined);
-    if (path) setSingleOutput(path);
+    if (path) {
+      const target = singleFile.path;
+      setOutputOverrides((prev) => ({ ...prev, [target]: path }));
+    }
   }
 
   // Single-file convert keeps the original single-job experience (JobProgress).
@@ -180,10 +192,9 @@ export const SimpleMode = forwardRef<SimpleModeHandle, Props>(function SimpleMod
         qualities = files.map(() => undefined);
         specs = files.map((f) => ({
           inputPath: f.path,
-          outputPath: replaceExtension(
-            defaultOutputPath(f.path, namingPattern, outputFolder),
-            resolved.ext,
-          ),
+          // A preset forces its own container, so keep the user's chosen base
+          // (override or derived) but swap the extension to the preset's.
+          outputPath: replaceExtension(outputPathFor(f), resolved.ext),
           mode: "raw",
           rawTemplate: resolved.command,
           totalDurationMs: durationOf(f),
@@ -192,7 +203,7 @@ export const SimpleMode = forwardRef<SimpleModeHandle, Props>(function SimpleMod
         qualities = files.map((f) => overrides[f.path] ?? globalQuality);
         specs = files.map((f, i) => ({
           inputPath: f.path,
-          outputPath: defaultOutputPath(f.path, namingPattern, outputFolder, qualities[i]),
+          outputPath: outputPathFor(f, qualities[i]),
           mode: "preset",
           quality: qualities[i],
           totalDurationMs: durationOf(f),

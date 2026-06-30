@@ -120,6 +120,20 @@ export class Channel<T = unknown> {
   }
 }
 
+// `@tauri-apps/plugin-notification` imports `addPluginListener` from core at
+// module load. Tests never exercise OS notifications, so this is an inert stub
+// purely to satisfy module resolution for the test bundle.
+export async function addPluginListener<T>(
+  plugin: string,
+  event: string,
+  cb: (payload: T) => void,
+): Promise<{ unregister: () => Promise<void> }> {
+  void plugin;
+  void event;
+  void cb;
+  return { unregister: async (): Promise<void> => {} };
+}
+
 // ── @tauri-apps/api/event ────────────────────────────────────────────────
 
 export async function listen<T>(

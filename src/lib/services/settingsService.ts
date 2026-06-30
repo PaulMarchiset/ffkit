@@ -1,4 +1,4 @@
-import { getSettings, setSettings } from "@/lib/tauri";
+import { invoke } from "@tauri-apps/api/core";
 import type { Settings } from "@/lib/types";
 
 /**
@@ -7,6 +7,6 @@ import type { Settings } from "@/lib/types";
  * this service — so the actual IPC calls live in exactly one place.
  */
 export const settingsService = {
-  load: (): Promise<Settings> => getSettings(),
-  save: (settings: Settings): Promise<void> => setSettings(settings),
+  load: (): Promise<Settings> => invoke("get_settings"),
+  save: (settings: Settings): Promise<void> => invoke("set_settings", { settings }),
 };

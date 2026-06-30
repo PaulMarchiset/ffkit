@@ -1,10 +1,4 @@
-import {
-  estimateOutputSize,
-  extractWaveform,
-  openPath,
-  openUrl,
-  probeFile,
-} from "@/lib/tauri";
+import { invoke } from "@tauri-apps/api/core";
 import type { FileInfo, Quality } from "@/lib/types";
 
 /**
@@ -14,7 +8,7 @@ import type { FileInfo, Quality } from "@/lib/types";
  * {@link jobsService}, {@link settingsService}).
  */
 export const filesService = {
-  probe: (path: string): Promise<FileInfo> => probeFile(path),
+  probe: (path: string): Promise<FileInfo> => invoke("probe_file", { path }),
   /**
    * Estimated output size (bytes) for a preset conversion. The backend
    * sample-encodes a short slice and extrapolates — accurate but takes a couple
@@ -24,10 +18,11 @@ export const filesService = {
     path: string,
     quality: Quality,
     totalDurationMs?: number,
-  ): Promise<number> => estimateOutputSize(path, quality, totalDurationMs),
+  ): Promise<number> =>
+    invoke("estimate_output_size", { path, quality, totalDurationMs }),
   /** Normalized audio peak amplitudes (0..1) for waveform rendering. */
   waveform: (path: string, buckets: number): Promise<number[]> =>
-    extractWaveform(path, buckets),
-  openPath: (path: string): Promise<void> => openPath(path),
-  openUrl: (url: string): Promise<void> => openUrl(url),
+    invoke("extract_waveform", { path, buckets }),
+  openPath: (path: string): Promise<void> => invoke("open_path", { path }),
+  openUrl: (url: string): Promise<void> => invoke("open_url", { url }),
 };

@@ -27,7 +27,8 @@ test.describe("AdvancedMode", () => {
     await textarea.fill(
       "ffmpeg -i {input} -c:v libx264 -crf 18 -preset slow {output}",
     );
-    await expect(page.locator('button:has-text("Reset")')).toBeVisible();
+    // Exact match: has-text("Reset") is a substring and also hits "Presets".
+    await expect(page.getByRole("button", { name: "Reset", exact: true })).toBeVisible();
     await expect(page).toHaveScreenshot("advanced--dirty.png");
   });
 
@@ -36,7 +37,8 @@ test.describe("AdvancedMode", () => {
     await page.locator("textarea").fill("ffmpeg -i {input} my custom command {output}");
     await page.locator('button:has-text("Convert")').first(); // ensure layout stable
     // Selecting a preset while dirty triggers the confirm-overwrite panel.
-    await page.locator('button:has-text("Resize")').click();
+    // ("Resize" category was renamed "Scale".)
+    await page.locator('button:has-text("Scale")').click();
     await page.locator('button:has-text("720p")').click();
     await expect(page.locator("text=Replace your edited command?")).toBeVisible();
     await expect(page).toHaveScreenshot("advanced--confirm-overwrite.png");
@@ -46,7 +48,8 @@ test.describe("AdvancedMode", () => {
     await openAdvanced(page);
     await page.locator('button:has-text("Edit")').click();
     await page.locator('button:has-text("Trim")').click();
-    await expect(page.locator("text=Trim — parameters")).toBeVisible();
+    // The Trim feature renders the TrimSelector with a "Selection" label.
+    await expect(page.locator('text="Selection"')).toBeVisible();
     await expect(page).toHaveScreenshot("advanced--prompt-template.png");
   });
 });

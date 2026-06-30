@@ -70,6 +70,7 @@ export async function startMockJob(page: Page) {
   await dropFile(page);
   // Convert button is the small green button on the file card (title="Convert").
   await page.locator('button[title="Convert"]').click();
-  // The JobProgress screen renders "..." after the typewriter word.
-  await expect(page.locator('text=Probing...')).toBeVisible();
+  // The JobProgress headline is the typewriter word + an ellipsis ("Probing…");
+  // in the test build the word is frozen at "Probing".
+  await expect(page.locator("text=Probing")).toBeVisible();
 }

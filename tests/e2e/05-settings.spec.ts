@@ -4,7 +4,8 @@ import { openApp } from "./helpers";
 async function openSettings(page: import("@playwright/test").Page) {
   await openApp(page);
   await page.locator('button:has-text("Settings")').first().click();
-  await expect(page.locator('button:has-text("Save settings")')).toBeVisible();
+  // Settings auto-saves now (no Save button); anchor on a panel-only label.
+  await expect(page.locator("text=Default output folder")).toBeVisible();
 }
 
 test.describe("Settings", () => {
@@ -26,6 +27,11 @@ test.describe("Settings", () => {
             concurrentJobs: 2,
             notifyOnDone: true,
             openFolderOnDone: true,
+            // Pin the newer fields so the shot is deterministic (without theme
+            // the app falls back to prefers-color-scheme, which varies by host).
+            animateGreeting: true,
+            theme: "dark",
+            language: "system",
           }),
         },
       };
@@ -37,10 +43,12 @@ test.describe("Settings", () => {
 
   test("toggle flipped (notifyOnDone off)", async ({ page }) => {
     await openSettings(page);
-    // Click the first toggle (Notify when done).
+    // Target the Notify-when-done toggle by its row (the first switch on the
+    // page is now "Animate greeting", added in the redesign).
     await page
-      .locator('button[role="switch"]')
-      .first()
+      .getByText("Notify when done", { exact: true })
+      .locator("xpath=../following-sibling::div")
+      .getByRole("switch")
       .click();
     await expect(page).toHaveScreenshot("settings--toggle-flipped.png");
   });

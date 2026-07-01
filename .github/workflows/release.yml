@@ -51,10 +51,10 @@ jobs:
         shell: bash
         run: |
           mkdir -p src-tauri/binaries
-          curl -L "https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-8.1.1-essentials_build.7z" -o ffmpeg.7z
+          curl -L "https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-8.1.2-essentials_build.7z" -o ffmpeg.7z
           7z x ffmpeg.7z -o.
-          cp "ffmpeg-8.1.1-essentials_build/bin/ffmpeg.exe"  "src-tauri/binaries/ffmpeg-x86_64-pc-windows-msvc.exe"
-          cp "ffmpeg-8.1.1-essentials_build/bin/ffprobe.exe" "src-tauri/binaries/ffprobe-x86_64-pc-windows-msvc.exe"
+          cp "ffmpeg-8.1.2-essentials_build/bin/ffmpeg.exe"  "src-tauri/binaries/ffmpeg-x86_64-pc-windows-msvc.exe"
+          cp "ffmpeg-8.1.2-essentials_build/bin/ffprobe.exe" "src-tauri/binaries/ffprobe-x86_64-pc-windows-msvc.exe"
 
       - name: Build, sign, and publish
         uses: tauri-apps/tauri-action@v0

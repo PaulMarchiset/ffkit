@@ -1,3 +1,4 @@
+use crate::ffmpeg::events::emit_done;
 use crate::ffmpeg::progress::{ProgressAccumulator, ProgressUpdate};
 use crate::state::{JobState, JobsMap};
 use tauri::{AppHandle, Emitter};
@@ -74,6 +75,36 @@ fn emit_log(app: &AppHandle, job_id: &str, line: &str) {
     );
 }
 
+/// Whether a stderr line is a real diagnostic worth surfacing as *the* job
+/// error, as opposed to ffmpeg's generic teardown noise. ffmpeg prints the
+/// meaningful cause (e.g. "…: Invalid argument", "Could not find tag for
+/// codec…") and then boilerplate "Terminating thread… / Task finished with
+/// error code…" lines plus a final "Conversion failed!" banner — so the last
+/// line is usually the least useful one. Skipping that noise keeps the specific
+/// cause as the retained error.
+fn is_meaningful_error(line: &str) -> bool {
+    let l = line.to_ascii_lowercase();
+    if l.contains("terminating thread")
+        || l.contains("task finished with error code")
+        || l.contains("conversion failed")
+    {
+        return false;
+    }
+    const NEEDLES: [&str; 10] = [
+        "error",
+        "invalid",
+        "could not",
+        "cannot",
+        "unable to",
+        "no such",
+        "not found",
+        "failed",
+        "does not",
+        "permission denied",
+    ];
+    NEEDLES.iter().any(|n| l.contains(n))
+}
+
 async fn was_cancelled(jobs: &JobsMap, job_id: &str) -> bool {
     let jobs = jobs.lock().await;
     jobs.get(job_id)
@@ -106,26 +137,6 @@ async fn finalize(
     Some((entry.status.output_path.clone(), entry.status.error.clone()))
 }
 
-fn emit_done(
-    app: &AppHandle,
-    job_id: &str,
-    success: bool,
-    cancelled: bool,
-    output_path: &str,
-    error: &Option<String>,
-) {
-    let _ = app.emit(
-        "job-done",
-        serde_json::json!({
-            "jobId": job_id,
-            "success": success && !cancelled,
-            "cancelled": cancelled,
-            "outputPath": output_path,
-            "error": error,
-        }),
-    );
-}
-
 /// Drive an ffmpeg sidecar to completion: parse stdout progress, forward
 /// stderr as log events, and emit the terminal job-done event.
 pub async fn run_job_reader(
@@ -136,7 +147,10 @@ pub async fn run_job_reader(
     total_ms: Option<i64>,
 ) {
     let mut acc = ProgressAccumulator::new();
+    // `last_stderr` is ffmpeg's final line (fallback); `last_error` is the most
+    // recent line that actually names a cause — preferred when the job fails.
     let mut last_stderr: Option<String> = None;
+    let mut last_error: Option<String> = None;
 
     while let Some(event) = rx.recv().await {
         match event {
@@ -148,15 +162,29 @@ pub async fn run_job_reader(
                 }
             }
             CommandEvent::Stderr(bytes) => {
-                let line = String::from_utf8_lossy(&bytes).to_string();
-                last_stderr = Some(line.clone());
-                emit_log(&app, &job_id, &line);
+                let chunk = String::from_utf8_lossy(&bytes);
+                // A chunk may carry several lines; scan each so the retained
+                // error/last line are true single lines, not a merged blob.
+                for raw in chunk.lines() {
+                    let line = raw.trim();
+                    if line.is_empty() {
+                        continue;
+                    }
+                    last_stderr = Some(line.to_string());
+                    if is_meaningful_error(line) {
+                        last_error = Some(line.to_string());
+                    }
+                }
+                emit_log(&app, &job_id, &chunk);
             }
             CommandEvent::Terminated(status) => {
                 let success = status.code.map(|c| c == 0).unwrap_or(false);
                 let cancelled = was_cancelled(&jobs, &job_id).await;
+                // Prefer the line that names the cause; fall back to the last
+                // line ffmpeg printed if none matched the error heuristic.
+                let reason = last_error.clone().or_else(|| last_stderr.clone());
                 if let Some((output_path, error)) =
-                    finalize(&jobs, &job_id, success, cancelled, last_stderr.clone()).await
+                    finalize(&jobs, &job_id, success, cancelled, reason).await
                 {
                     emit_done(&app, &job_id, success, cancelled, &output_path, &error);
                 }
@@ -164,5 +192,56 @@ pub async fn run_job_reader(
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_meaningful_error;
+
+    /// The retained error is the last meaningful line — mirrors the loop in
+    /// `run_job_reader` over ffmpeg's real stderr tail for a container mismatch.
+    fn pick(stderr: &[&str]) -> Option<String> {
+        stderr
+            .iter()
+            .filter(|l| is_meaningful_error(l))
+            .next_back()
+            .map(|l| l.to_string())
+    }
+
+    #[test]
+    fn keeps_the_cause_over_ffmpeg_teardown_noise() {
+        // Verbatim tail of a real "H.264 into .gif" failure.
+        let stderr = [
+            "[vf#0:0 @ 0x1] Error sending frames to consumers: Invalid argument",
+            "[vf#0:0 @ 0x1] Task finished with error code: -22 (Invalid argument)",
+            "[vf#0:0 @ 0x1] Terminating thread with return code -22 (Invalid argument)",
+            "Conversion failed!",
+        ];
+        assert_eq!(
+            pick(&stderr).as_deref(),
+            Some("[vf#0:0 @ 0x1] Error sending frames to consumers: Invalid argument"),
+        );
+    }
+
+    #[test]
+    fn recognizes_common_ffmpeg_error_phrasings() {
+        assert!(is_meaningful_error(
+            "Could not find tag for codec pcm_s16le in stream #1"
+        ));
+        assert!(is_meaningful_error("in.mp4: No such file or directory"));
+        assert!(is_meaningful_error("Unable to find a suitable output format"));
+    }
+
+    #[test]
+    fn rejects_teardown_and_banner_lines() {
+        assert!(!is_meaningful_error("Conversion failed!"));
+        assert!(!is_meaningful_error(
+            "[vf#0:0 @ 0x1] Task finished with error code: -22 (Invalid argument)"
+        ));
+        assert!(!is_meaningful_error(
+            "[vf#0:0 @ 0x1] Terminating thread with return code -22 (Invalid argument)"
+        ));
+        assert!(!is_meaningful_error("frame=  10 fps=0.0 q=28.0 size=..."));
     }
 }

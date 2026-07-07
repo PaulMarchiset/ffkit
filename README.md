@@ -1,111 +1,106 @@
+<div align="center">
+
 # FFkit
 
-A clean desktop GUI for ffmpeg — because nobody should have to memorize `-c:v libx264 -crf 23 -preset slow` just to make a video smaller.
+### FFmpeg, finally clickable.
 
-**Simple mode:** pick a file, choose a quality, hit convert. Done.
-**Advanced mode:** raw ffmpeg command access with preset templates, for when you *do* in fact remember the flags and just want a nicer place to type them.
+A clean desktop app for compressing and converting video on **Windows, macOS, and Linux** — running real FFmpeg locally, with no cloud, no upload, and no waiting.
 
-Built with Tauri 2 (Rust backend) + React 19 + TypeScript + Tailwind v4. The ffmpeg binary rides along as a sidecar, so it never argues with whatever ancient ffmpeg you installed in 2019 and forgot about.
+**[→ Download & learn more at ffkit.paulmarchiset.me](https://ffkit.paulmarchiset.me)**
+
+</div>
 
 ---
 
-## Quick start
+## Why FFkit exists
+
+FFmpeg is one of the best pieces of software ever written. It can convert, compress, and repair almost any video or audio file in existence, and it powers a huge share of the media you watch every day.
+
+There's just one catch: it's a command-line tool. To make a video smaller, you're expected to know — and remember — something like:
+
+```
+ffmpeg -i input.mov -c:v libx264 -crf 23 -preset slow -c:a aac -b:a 128k output.mp4
+```
+
+For most people, that's a wall. So instead they upload their files to a random "free online converter," wait for a slow upload, hand a stranger's server a personal video, and hope there's no watermark or file-size cap at the end.
+
+That trade-off never made sense. Your computer already has everything it needs to do this instantly, offline, and for free.
+
+**FFkit is FFmpeg with a front door.** It bundles a real FFmpeg engine inside a small, native desktop app so that:
+
+- **Anyone** can drop in a file, pick a quality, and click Convert — no flags to memorize.
+- **Power users** still get full, raw command-line control when they want it.
+- **Everything stays on your machine.** No uploads, no accounts, no tracking, no size limits.
+
+## How to use it
+
+FFkit has two modes, and you can switch between them at any time.
+
+### Simple mode — for everyone
+
+1. **Drop your video in** (or click to browse).
+2. **Pick a quality** — Low, Medium, or Lossless.
+3. **Click Convert.**
+
+That's it. FFkit picks sensible settings, uses your GPU when it can (NVENC, Apple VideoToolbox, QSV, AMF, VAAPI), and writes the result next to your original file.
+
+### Advanced mode — for everyone else
+
+Need precise control? Advanced mode gives you preset templates for common tasks plus a raw FFmpeg command editor, so you can tune exactly what happens. It even generates the finished command as copy-pasteable text — handy for scripts, CI pipelines, or just learning FFmpeg one click at a time.
+
+### Good to know
+
+- **FFmpeg is built in.** You don't need to install anything else.
+- **200+ formats.** If FFmpeg can read it, FFkit can read it — MP4, MKV, MOV, WebM, AVI, and far more.
+- **It's completely free.** No premium tier, no trial, no catch.
+
+**Most people should just [download FFkit from the official site](https://ffkit.paulmarchiset.me).** The rest of this README is for people who want to build it from source or contribute.
+
+---
+
+## Building from source
+
+FFkit is a [Tauri 2](https://v2.tauri.app/) app: a Rust backend with a React 19 + TypeScript + Tailwind v4 frontend. The FFmpeg binary ships as a sidecar, so it never interferes with any FFmpeg you may already have installed.
 
 ### Prerequisites
 
-- **Node.js 20+** and **npm** (CI builds on Node 24, so don't be shy)
+- **Node.js 20+** and **npm**
 - **Rust** (stable) — install via [rustup.rs](https://rustup.rs)
-- **ffmpeg/ffprobe binaries** in `src-tauri/binaries/` — these are gitignored, so you bring your own (see [Bundled binaries](#bundled-binaries))
+- **FFmpeg / ffprobe binaries** in `src-tauri/binaries/` (see [Bundled binaries](#bundled-binaries) below — these are gitignored, so you supply your own)
+- On **Windows**, the [MSVC build tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) (included with Visual Studio 2019+)
 
-On Windows you'll also need the [MSVC build tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) (bundled with Visual Studio 2019+). Yes, the multi-gigabyte download. Welcome to native desktop development.
-
-### Install dependencies
-
-```bash
-npm install
-```
-
-> Use `npm install`, not `npm ci`. The `@tailwindcss/oxide` WASM build drags along some `@emnapi` optional deps that npm cheerfully prunes from the lockfile on Windows, which makes `npm ci`'s strict check throw a tantrum. `npm install` shrugs and moves on.
-
-### Development
+### Install, run, build
 
 ```bash
-npm run tauri dev
-```
-
-### Production build
-
-```bash
+npm install        # use npm install, not npm ci (see note below)
+npm run tauri dev  # run in development
 npm run tauri build
 ```
 
 Installers land in `src-tauri/target/release/bundle/`.
 
----
+> **Why `npm install` and not `npm ci`?** The `@tailwindcss/oxide` WASM build pulls in some `@emnapi` optional dependencies that npm prunes from the lockfile on Windows, which makes `npm ci`'s strict check fail. `npm install` handles it gracefully.
 
-## Bundled binaries
+### Bundled binaries
 
-FFkit ships ffmpeg/ffprobe as sidecars — it never touches the system-installed version, on purpose. Drop the platform-specific binaries into `src-tauri/binaries/`, named with the exact target triple Tauri expects:
+FFkit ships FFmpeg and ffprobe as sidecars and never touches the system-installed version, by design. Drop the platform-specific binaries into `src-tauri/binaries/`, named with the exact target triple Tauri expects:
 
 | Platform | Files |
 |---|---|
-| Windows x86-64 | `ffmpeg-x86_64-pc-windows-msvc.exe` `ffprobe-x86_64-pc-windows-msvc.exe` |
-| macOS ARM | `ffmpeg-aarch64-apple-darwin` `ffprobe-aarch64-apple-darwin` |
-| macOS Intel | `ffmpeg-x86_64-apple-darwin` `ffprobe-x86_64-apple-darwin` |
-| Linux x86-64 | `ffmpeg-x86_64-unknown-linux-gnu` `ffprobe-x86_64-unknown-linux-gnu` |
+| Windows x86-64 | `ffmpeg-x86_64-pc-windows-msvc.exe` · `ffprobe-x86_64-pc-windows-msvc.exe` |
+| macOS ARM | `ffmpeg-aarch64-apple-darwin` · `ffprobe-aarch64-apple-darwin` |
+| macOS Intel | `ffmpeg-x86_64-apple-darwin` · `ffprobe-x86_64-apple-darwin` |
+| Linux x86-64 | `ffmpeg-x86_64-unknown-linux-gnu` · `ffprobe-x86_64-unknown-linux-gnu` |
 
-**Where the CI gets them (so you can match it):**
+Where the CI gets them (so you can match it):
 
-- **Windows** — [gyan.dev](https://www.gyan.dev/ffmpeg/builds/) `ffmpeg-8.1.1-essentials_build` (GPL, pinned). The "essentials" build covers the codecs mortals actually use — x264, x265, VP8/9, AAC, Opus, and friends — without the full build's everything-and-the-kitchen-sink download size. Want the kitchen sink anyway? Swap `essentials` → `full`.
+- **Windows** — [gyan.dev](https://www.gyan.dev/ffmpeg/builds/), the `essentials_build` (GPL, pinned). Covers the codecs most people use — x264, x265, VP8/9, AAC, Opus. Swap `essentials` → `full` for the complete set.
 - **Linux** — [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds/releases), `ffmpeg-master-latest-linux64-gpl`
 - **macOS** — [evermeet.cx](https://evermeet.cx/ffmpeg/), the static GPL build
 
-The `binaries/` directory is gitignored, so every developer and CI runner provides its own. (We are not committing a 100 MB executable to git. We have standards.)
+The `binaries/` directory is gitignored, so every developer and CI runner supplies its own — we don't commit ~100 MB executables to git.
 
----
-
-## CI / Release
-
-Two workflows, two jobs in life:
-
-- **[`ci.yml`](.github/workflows/ci.yml)** — cross-platform build verification (Windows, macOS, Linux). Runs on **manual dispatch** so it doesn't fight the release workflow over the same git tag.
-- **[`release.yml`](.github/workflows/release.yml)** — fires on a `v*` tag push, builds + signs the **Windows** release, creates a draft GitHub Release, and emits the `latest.json` the in-app updater polls.
-
-**Code signing.** The Tauri updater signature is wired up in `release.yml` via two repo secrets:
-
-| Variable | Purpose |
-|---|---|
-| `TAURI_SIGNING_PRIVATE_KEY` | Tauri updater signing key (base64) |
-| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Key passphrase |
-
-OS-level code signing (so Windows SmartScreen / macOS Gatekeeper stop giving users the side-eye) is left as commented-out scaffolding in the workflow. Drop these into your CI secrets and uncomment to enable:
-
-| Variable | Purpose |
-|---|---|
-| `WINDOWS_CERTIFICATE` | Windows code signing certificate (base64 PFX) |
-| `WINDOWS_CERTIFICATE_PASSWORD` | Certificate password |
-| `APPLE_CERTIFICATE` | macOS signing certificate |
-| `APPLE_CERTIFICATE_PASSWORD` | Certificate password |
-| `APPLE_SIGNING_IDENTITY` | e.g. "Developer ID Application: …" |
-| `APPLE_ID` | Apple ID for notarisation |
-| `APPLE_PASSWORD` | App-specific password |
-| `APPLE_TEAM_ID` | Apple team ID |
-
----
-
-## Auto-updater
-
-The updater points at GitHub Releases, which serves the signed `latest.json` produced by `release.yml`:
-
-```
-https://github.com/PaulMarchiset/ffkit/releases/latest/download/latest.json
-```
-
-Push a `v*` tag, let `release.yml` do its thing, publish the draft release, and existing installs update themselves. No bespoke update server, no 3 a.m. infrastructure pages — just a tag and some patience. If you fork this, point the endpoint and `pubkey` in [`tauri.conf.json`](src-tauri/tauri.conf.json) at *your* repo and signing key, not ours, or your users will get a delightful surprise.
-
----
-
-## Project structure
+### Project structure
 
 ```
 ffkit/
@@ -115,7 +110,7 @@ ffkit/
 │   ├── App.tsx
 │   └── main.tsx
 ├── src-tauri/
-│   ├── binaries/            Bundled ffmpeg/ffprobe (gitignored — BYO)
+│   ├── binaries/            Bundled ffmpeg/ffprobe (gitignored — bring your own)
 │   ├── src/
 │   │   ├── commands/        Tauri IPC commands
 │   │   ├── ffmpeg/          Process management, progress parsing, presets
@@ -125,6 +120,24 @@ ffkit/
 └── .github/workflows/       ci.yml + release.yml
 ```
 
+CI, releases, code signing, and the auto-updater are wired up in [`.github/workflows/`](.github/workflows/) (`ci.yml` builds and verifies across all three platforms; `release.yml` builds, signs, and publishes on a `v*` tag). Both are commented for anyone forking the project.
+
+---
+
 ## License
 
-GPL-3.0 — not a lifestyle choice, just math: the bundled ffmpeg builds are GPL, so we are too. Them's the rules.
+FFkit is licensed under the **[GNU General Public License v3.0](LICENSE)** (GPL-3.0-or-later).
+
+This is a deliberate choice, not a formality. The GPL is a *copyleft* license: you are free to use FFkit for anything, study how it works, change it, and share your changes — but if you distribute a modified version, **you must release your source code under the same license too.**
+
+That single rule is what keeps FFkit open **forever**. Nobody — no company, no fork, not even a future version of this project — can take the code, close it off, and sell a locked-down proprietary version built on your freedoms. Every improvement anyone ships has to stay available to everyone. The software, and any software descended from it, remains free for all its future users.
+
+FFkit also inherits the GPL for a practical reason: it bundles GPL-licensed FFmpeg builds, and a combined work that includes GPL code must itself be GPL. The two align perfectly — which is exactly the point of the license.
+
+---
+
+## Author
+
+Made by **[Paul Marchiset](https://paulmarchiset.me)**.
+
+Official site: **[ffkit.paulmarchiset.me](https://ffkit.paulmarchiset.me)** · Source: **[github.com/PaulMarchiset/ffkit](https://github.com/PaulMarchiset/ffkit)**

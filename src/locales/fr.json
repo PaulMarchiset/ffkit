@@ -10,6 +10,7 @@
   },
   "update": {
     "title": "Mise à jour disponible",
+    "subtitle": "la v{{version}} est dispo, foncez !",
     "install": "Installer maintenant",
     "later": "Plus tard"
   },
@@ -148,6 +149,11 @@
     "helpMid": "et",
     "helpAfter": "comme variables du chemin."
   },
+  "output": {
+    "willWrite": "Sortie",
+    "noExtension": "Le nom de sortie « {{name}} » n'a pas d'extension — ajoutez-en une (ex. .mp4) pour que ffmpeg connaisse le format.",
+    "illegalChar": "Le nom de sortie « {{name}} » contient un caractère interdit sous Windows : {{char}}"
+  },
   "preset": {
     "menu": "Préréglages",
     "yourPresets": "Vos préréglages",
@@ -221,6 +227,11 @@
     "defaultQuality": {
       "label": "Qualité par défaut",
       "description": "Préréglage sélectionné au lancement"
+    },
+    "ffmpeg": {
+      "label": "Version de FFmpeg",
+      "description": "La version de FFmpeg intégrée, utilisée pour chaque conversion",
+      "website": "Site officiel"
     },
     "hardwareAccel": {
       "label": "Accélération matérielle",

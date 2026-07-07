@@ -183,18 +183,41 @@ struct ProbeResult {
 }
 
 async fn probe_encoder(app: &AppHandle, encoder: &str) -> ProbeResult {
+    use crate::ffmpeg::presets::{is_vaapi, vaapi_device};
+
+    // VAAPI can't encode software frames directly: it needs its render device
+    // opened before -i and the frames uploaded (format=nv12,hwupload). Without a
+    // node the encoder is genuinely unavailable, so fail the probe early.
+    let device = if is_vaapi(encoder) { vaapi_device() } else { None };
+    if is_vaapi(encoder) && device.is_none() {
+        return ProbeResult {
+            ok: false,
+            stderr: "no VAAPI render node under /dev/dri".to_string(),
+        };
+    }
+
     // NVENC requires a minimum frame size (~146x50 on H.264); QSV/AMF have their
     // own minimums too. 256x256 is safely above every HW encoder's floor and small
     // enough to probe in <100ms.
+    let mut args: Vec<String> = Vec::new();
+    if let Some(dev) = &device {
+        args.push("-vaapi_device".to_string());
+        args.push(dev.clone());
+    }
+    args.extend(
+        ["-f", "lavfi", "-i", "color=black:s=256x256:d=0.04", "-frames:v", "1"]
+            .map(String::from),
+    );
+    if is_vaapi(encoder) {
+        args.push("-vf".to_string());
+        args.push("format=nv12,hwupload".to_string());
+    }
+    args.push("-c:v".to_string());
+    args.push(encoder.to_string());
+    args.extend(["-f", "null", "-"].map(String::from));
+
     let cmd = match app.shell().sidecar("ffmpeg") {
-        Ok(s) => s.args([
-            "-f", "lavfi",
-            "-i", "color=black:s=256x256:d=0.04",
-            "-frames:v", "1",
-            "-c:v", encoder,
-            "-f", "null",
-            "-",
-        ]),
+        Ok(s) => s.args(args),
         Err(e) => return ProbeResult { ok: false, stderr: format!("sidecar error: {e}") },
     };
     match cmd.output().await {

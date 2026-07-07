@@ -1,4 +1,5 @@
 use crate::ffmpeg::encoders::EncoderList;
+use crate::ffmpeg::events::emit_done;
 use crate::ffmpeg::presets::preset_args;
 use crate::ffmpeg::raw_args::build_raw_args;
 use crate::ffmpeg::reader::run_job_reader;
@@ -6,7 +7,7 @@ use crate::ffmpeg::runner::get_duration_ms;
 use crate::state::{AppState, JobEntry, JobScheduler, JobState, JobStatus, JobsMap, Settings};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 use tauri_plugin_shell::ShellExt;
 use tokio::sync::Mutex;
 
@@ -268,26 +269,6 @@ async fn fail_job(app: &AppHandle, jobs: &JobsMap, job_id: &str, output_path: &s
     emit_done(app, job_id, false, false, output_path, &Some(error));
 }
 
-fn emit_done(
-    app: &AppHandle,
-    job_id: &str,
-    success: bool,
-    cancelled: bool,
-    output_path: &str,
-    error: &Option<String>,
-) {
-    let _ = app.emit(
-        "job-done",
-        serde_json::json!({
-            "jobId": job_id,
-            "success": success && !cancelled,
-            "cancelled": cancelled,
-            "outputPath": output_path,
-            "error": error,
-        }),
-    );
-}
-
 fn build_args(spec: &JobSpec, encoder: &str) -> Result<Vec<String>, String> {
     let mut args = vec![
         "-y".to_string(),
@@ -297,8 +278,12 @@ fn build_args(spec: &JobSpec, encoder: &str) -> Result<Vec<String>, String> {
 
     match spec.mode {
         JobMode::Preset => {
+            // VAAPI opens its render device before -i and uploads frames via a
+            // filter; other encoders no-op these (see ffmpeg::presets).
+            args.extend(crate::ffmpeg::presets::pre_input_args(encoder));
             args.push("-i".to_string());
             args.push(spec.input_path.clone());
+            args.extend(crate::ffmpeg::presets::hw_upload_filter(encoder));
             let quality = spec.quality.as_deref().unwrap_or("medium");
             args.extend(preset_args(quality, encoder));
             args.push(spec.output_path.clone());

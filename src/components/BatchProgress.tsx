@@ -15,13 +15,15 @@ interface Props {
   onBack: () => void;
   /** Start fresh once the batch is finished. */
   onConvertAnother: () => void;
+  /** Return to the converter keeping the clips (offered when a job failed). */
+  onKeepBack: () => void;
 }
 
 type ItemState = "queued" | "running" | "done" | "failed" | "cancelled";
 
 const TERMINAL: ItemState[] = ["done", "failed", "cancelled"];
 
-export function BatchProgress({ items, onBack, onConvertAnother }: Props) {
+export function BatchProgress({ items, onBack, onConvertAnother, onKeepBack }: Props) {
   const { t } = useTranslation();
   const ids = useMemo(() => items.map((i) => i.jobId), [items]);
   const { jobs, done } = useJobsByIds(ids);
@@ -63,6 +65,11 @@ export function BatchProgress({ items, onBack, onConvertAnother }: Props) {
   const terminalCount = views.filter(({ view }) => TERMINAL.includes(view.state)).length;
   const doneCount = views.filter(({ view }) => view.state === "done").length;
   const allTerminal = terminalCount === items.length;
+  // Surface the keep-clips "Back" action once everything settled if any job
+  // failed or was cancelled, so the batch can be fixed and retried in place.
+  const anyUnsuccessful = views.some(
+    ({ view }) => view.state === "failed" || view.state === "cancelled",
+  );
   const overall = items.length
     ? views.reduce(
         (sum, { view }) =>
@@ -115,11 +122,12 @@ export function BatchProgress({ items, onBack, onConvertAnother }: Props) {
       </ul>
 
       <JobActions
-        status={allTerminal ? "success" : "running"}
+        status={allTerminal ? (anyUnsuccessful ? "failed" : "success") : "running"}
         cancelling={cancelling}
         onCancel={cancelAll}
         onBack={onBack}
         onConvertAnother={onConvertAnother}
+        onKeepBack={onKeepBack}
       />
     </div>
   );

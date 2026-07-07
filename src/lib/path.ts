@@ -51,6 +51,52 @@ export function replaceExtension(path: string, ext: string): string {
   return `${prefix}${name}.${ext}`;
 }
 
+function isWindowsPath(path: string): boolean {
+  return path.includes("\\") || /^[A-Za-z]:/.test(path);
+}
+
+/**
+ * Pre-flight check on a computed output path: ffmpeg rejects an output whose
+ * file name has no extension (it can't pick a muxer) or, on Windows, contains a
+ * reserved character (`< > : " | ? *`) — both surface as the cryptic "Error
+ * opening output files: Invalid argument". Returns a describable issue (an i18n
+ * key + the offending name/char) so the UI can explain it before spawning, or
+ * null when the path is fine. Only the file name is inspected, not the folder.
+ */
+export function outputPathIssue(
+  path: string,
+): { key: "noExtension" | "illegalChar"; name: string; char?: string } | null {
+  const name = basename(path);
+  const dot = name.lastIndexOf(".");
+  const ext = dot > 0 ? name.slice(dot + 1).trim() : "";
+  if (!ext) return { key: "noExtension", name };
+  // Reserved characters are a Windows constraint; POSIX names allow them, so
+  // don't flag them on non-Windows paths (the app's cross-platform targets).
+  if (isWindowsPath(path)) {
+    const match = name.match(/[<>:"|?*]/);
+    if (match) return { key: "illegalChar", name, char: match[0] };
+  }
+  return null;
+}
+
+/**
+ * Substitute a `{token}` in a naming pattern. When `value` is empty (e.g. an
+ * absent {quality} in a preset run, or a source with no extension), the token
+ * *and* one adjacent `_` separator are removed too — so `{name}_{quality}_ffkit`
+ * collapses to `{name}_ffkit` instead of leaving a stray `__`. Non-empty values
+ * are substituted literally, leaving the rest of the name (incl. any real double
+ * underscores in {name}) untouched.
+ */
+function fillPlaceholder(pattern: string, token: string, value: string): string {
+  if (value === "") {
+    return pattern
+      .split(`_${token}`).join("")
+      .split(`${token}_`).join("")
+      .split(token).join("");
+  }
+  return pattern.split(token).join(value);
+}
+
 export function defaultOutputPath(
   inputPath: string,
   namingPattern: string,
@@ -61,10 +107,15 @@ export function defaultOutputPath(
   const dir = folderOverride ?? parentDir(inputPath);
   const name = stripExtension(basename(inputPath));
   // {ext} is the source extension — the output container is always .mp4.
-  const outName = namingPattern
-    .split("{name}").join(name)
-    .split("{date}").join(formatDate(new Date()))
-    .split("{quality}").join(quality ?? "")
-    .split("{ext}").join(extension(inputPath));
+  const parts: [string, string][] = [
+    ["{name}", name],
+    ["{date}", formatDate(new Date())],
+    ["{quality}", quality ?? ""],
+    ["{ext}", extension(inputPath)],
+  ];
+  const outName = parts.reduce(
+    (acc, [token, value]) => fillPlaceholder(acc, token, value),
+    namingPattern,
+  );
   return `${dir}${sep}${outName}.mp4`;
 }

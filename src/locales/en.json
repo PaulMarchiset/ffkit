@@ -10,6 +10,7 @@
   },
   "update": {
     "title": "Update available",
+    "subtitle": "v{{version}} is live now, play it!",
     "install": "Install now",
     "later": "Later"
   },
@@ -148,6 +149,11 @@
     "helpMid": "and",
     "helpAfter": "as path placeholders."
   },
+  "output": {
+    "willWrite": "Output",
+    "noExtension": "Output name “{{name}}” has no file extension — add one (e.g. .mp4) so ffmpeg knows the format.",
+    "illegalChar": "Output name “{{name}}” contains a character Windows doesn't allow: {{char}}"
+  },
   "preset": {
     "menu": "Presets",
     "yourPresets": "Your presets",
@@ -221,6 +227,11 @@
     "defaultQuality": {
       "label": "Default quality",
       "description": "Preset selected on launch"
+    },
+    "ffmpeg": {
+      "label": "FFmpeg version",
+      "description": "The bundled FFmpeg build powering every conversion",
+      "website": "Official website"
     },
     "hardwareAccel": {
       "label": "Hardware acceleration",

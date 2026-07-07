@@ -1,3 +1,65 @@
+/// Whether an encoder is a VAAPI (Linux Intel/AMD) encoder, which — unlike
+/// NVENC/QSV/VideoToolbox that accept software frames directly — needs its
+/// render device opened before `-i` and software frames uploaded to a GPU
+/// surface via a filter. See [`pre_input_args`] and [`hw_upload_filter`].
+pub fn is_vaapi(encoder: &str) -> bool {
+    encoder.contains("vaapi")
+}
+
+/// The Linux DRI render node to feed VAAPI (`/dev/dri/renderD128`, or the first
+/// `renderD*` present). None on non-Linux or when no node exists.
+pub fn vaapi_device() -> Option<String> {
+    #[cfg(target_os = "linux")]
+    {
+        const DEFAULT: &str = "/dev/dri/renderD128";
+        if std::path::Path::new(DEFAULT).exists() {
+            return Some(DEFAULT.to_string());
+        }
+        let mut nodes: Vec<String> = std::fs::read_dir("/dev/dri")
+            .ok()?
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .filter(|p| {
+                p.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.starts_with("renderD"))
+            })
+            .map(|p| p.to_string_lossy().to_string())
+            .collect();
+        nodes.sort();
+        nodes.into_iter().next()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        None
+    }
+}
+
+/// Options that must precede `-i` for `encoder`. VAAPI opens its render device
+/// here; every other encoder uploads internally, so this is empty. Returns empty
+/// for VAAPI too when no render node is found (the encoder would then fail — but
+/// resolve only picks VAAPI after a successful probe, which needs a node).
+pub fn pre_input_args(encoder: &str) -> Vec<String> {
+    if is_vaapi(encoder) {
+        if let Some(dev) = vaapi_device() {
+            return vec!["-vaapi_device".to_string(), dev];
+        }
+    }
+    Vec::new()
+}
+
+/// The `-vf` filter that uploads decoded software frames to the GPU surface the
+/// encoder consumes. VAAPI needs `format=nv12,hwupload`; others upload
+/// internally, so this is empty. Only used on the preset (non-raw) path, so it
+/// never collides with a user-supplied `-vf`.
+pub fn hw_upload_filter(encoder: &str) -> Vec<String> {
+    if is_vaapi(encoder) {
+        vec!["-vf".to_string(), "format=nv12,hwupload".to_string()]
+    } else {
+        Vec::new()
+    }
+}
+
 /// Build the video/audio codec arguments for a given quality preset and encoder.
 pub fn preset_args(quality: &str, encoder: &str) -> Vec<String> {
     let is_software = matches!(encoder, "libx264" | "libx265");

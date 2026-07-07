@@ -1,5 +1,8 @@
+import { useRef } from "react";
 import { RotateCcw } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { PlaceholderHint } from "./PlaceholderHint";
+import { insertAtCaret } from "@/lib/caret";
 
 interface Props {
   command: string;
@@ -10,6 +13,10 @@ interface Props {
 
 export function CommandEditor({ command, onChange, onReset, isDirty }: Props) {
   const { t } = useTranslation();
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const insert = (token: string) => {
+    if (textareaRef.current) insertAtCaret(textareaRef.current, token, onChange);
+  };
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between">
@@ -31,6 +38,7 @@ export function CommandEditor({ command, onChange, onReset, isDirty }: Props) {
           $
         </span>
         <textarea
+          ref={textareaRef}
           value={command}
           onChange={(e) => onChange(e.target.value)}
           spellCheck={false}
@@ -41,8 +49,8 @@ export function CommandEditor({ command, onChange, onReset, isDirty }: Props) {
       </div>
       <p className="text-xs text-muted">
         {t("command.helpBefore")}{" "}
-        <code className="text-accent">&#123;input&#125;</code> {t("command.helpMid")}{" "}
-        <code className="text-accent">&#123;output&#125;</code> {t("command.helpAfter")}
+        <PlaceholderHint token="{input}" onInsert={insert} /> {t("command.helpMid")}{" "}
+        <PlaceholderHint token="{output}" onInsert={insert} /> {t("command.helpAfter")}
       </p>
     </div>
   );

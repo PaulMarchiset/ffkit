@@ -71,7 +71,7 @@ export const SimpleMode = forwardRef<SimpleModeHandle, Props>(function SimpleMod
   const [error, setError] = useState<string | null>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
 
-  const namingPattern = settings?.outputNaming ?? "{name}_ffkit";
+  const namingPattern = settings?.outputNaming ?? "{name}_{quality}_ffkit";
 
   // The active batch preset, resolved against the live list so a deleted preset
   // silently falls back to quality mode.

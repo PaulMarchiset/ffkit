@@ -1,6 +1,7 @@
-import { Download, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useUpdater } from "@/lib/updaterContext";
+import { UpdateBrushArt } from "./icons/UpdateBrushArt";
 
 /**
  * Slim, dismissible toast surfacing a pending update. Appears automatically
@@ -18,66 +19,61 @@ export function UpdateBanner() {
   if (!visible) return null;
 
   return (
-    <div className="fixed bottom-6 right-6 z-50 w-80 rounded-lg border border-border-strong bg-surface-2 shadow-xl shadow-black/30">
-      <div className="flex items-start gap-3 p-4">
-        <span className="mt-0.5 flex-shrink-0 text-accent">
-          <Download className="h-5 w-5" />
-        </span>
-        <div className="min-w-0 flex-1">
-          {state.kind === "available" && (
-            <>
-              <p className="text-sm font-medium text-fg">{t("update.title")}</p>
-              <p className="mt-0.5 text-xs text-muted">
-                {t("settings.updates.available", { version: state.version })}
-              </p>
-              <div className="mt-3 flex items-center gap-2">
-                <button
-                  onClick={install}
-                  className="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-accent/90"
-                >
-                  {t("update.install")}
-                </button>
-                <button
-                  onClick={dismiss}
-                  className="rounded-md px-3 py-1.5 text-xs text-muted transition-colors hover:bg-white/5 hover:text-fg"
-                >
-                  {t("update.later")}
-                </button>
-              </div>
-            </>
-          )}
+    <div className="fixed bottom-6 right-6 z-50 w-[320px] rounded-2xl bg-surface-2 p-4 shadow-xl shadow-black/40">
+      {!installing && (
+        // z-10 keeps the close button above the illustration it overlaps.
+        <button
+          onClick={dismiss}
+          aria-label={t("update.later")}
+          className="absolute right-3 top-4 z-10 rounded p-1 text-muted transition-colors hover:text-fg"
+        >
+          <X className="h-5 w-5" />
+        </button>
+      )}
 
-          {installing && (
-            <>
-              <p className="text-sm font-medium text-fg">
-                {t("settings.updates.installing", {
-                  percent: Math.round(state.progress * 100),
-                })}
+      {state.kind === "available" && (
+        // Overlapping layout: the illustration is pushed down (mt-3) so the close
+        // button laps over its top edge, and the text block is pulled up (-mt-16)
+        // into the illustration's empty lower area — the brush handle spills over
+        // the lower-right while the title/subtitle fill the lower-left.
+        <div className="flex flex-col">
+          <UpdateBrushArt className=" h-auto w-full" />
+          <div className="-mt-6 flex flex-col gap-4">
+            <div>
+              <p className="text-lg leading-tight text-fg">{t("update.title")}</p>
+              <p className="mt-1 text-sm text-muted">
+                {t("update.subtitle", { version: state.version })}
               </p>
-              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-                <div
-                  className="h-full rounded-full bg-accent transition-[width] duration-150"
-                  style={{ width: `${Math.round(state.progress * 100)}%` }}
-                />
-              </div>
-            </>
-          )}
-
-          {state.kind === "error" && (
-            <p className="text-sm text-red-500">{state.message}</p>
-          )}
+            </div>
+            <button
+              onClick={install}
+              className="w-full rounded-lg bg-accent py-2 text-sm text-white transition-colors hover:bg-accent/90"
+            >
+              {t("update.install")}
+            </button>
+          </div>
         </div>
+      )}
 
-        {!installing && (
-          <button
-            onClick={dismiss}
-            aria-label={t("update.later")}
-            className="flex-shrink-0 rounded text-muted transition-colors hover:text-fg"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        )}
-      </div>
+      {installing && (
+        <div className="pt-1">
+          <p className="text-sm text-fg">
+            {t("settings.updates.installing", {
+              percent: Math.round(state.progress * 100),
+            })}
+          </p>
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+            <div
+              className="h-full rounded-full bg-accent transition-[width] duration-150"
+              style={{ width: `${Math.round(state.progress * 100)}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {state.kind === "error" && (
+        <p className="pr-6 pt-1 text-sm text-red-500">{state.message}</p>
+      )}
     </div>
   );
 }

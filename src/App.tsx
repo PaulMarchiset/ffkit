@@ -18,6 +18,7 @@ import { SettingsProvider } from "@/lib/settingsContext";
 import { UpdaterProvider } from "@/lib/updaterContext";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/cn";
+import { isMacOS } from "@/lib/platform";
 import type { BatchItem, JobInputMeta } from "@/lib/types";
 
 type View = "main" | "settings";
@@ -84,6 +85,15 @@ function AppShell() {
     simpleModeRef.current?.reset();
   }
 
+  // Leave the progress/batch view but KEEP the selected clips — offered on a
+  // failed or cancelled run so the command/settings can be fixed and re-run on
+  // the same media (unlike "Convert another", which clears the drop zone).
+  function returnKeepingClips() {
+    setShowProgress(false);
+    setActiveBatch(null);
+    setShowBatch(false);
+  }
+
   // Jobs shown in their own progress view are excluded from the dock to avoid
   // double-listing (the single active job, or every job in the on-screen batch).
   const hiddenJobIds = new Set<string>(
@@ -101,7 +111,12 @@ function AppShell() {
     <div className="h-screen bg-bg text-fg flex flex-col">
       <header
         data-tauri-drag-region
-        className="flex items-center h-16 pl-7 flex-shrink-0 select-none"
+        className={cn(
+          "flex items-center h-16 flex-shrink-0 select-none",
+          // On macOS the native traffic lights sit top-left, so pad the header
+          // to clear them; elsewhere we draw our own controls (WindowControls).
+          isMacOS ? "pl-20" : "pl-7",
+        )}
       >
         <div data-tauri-drag-region className="flex items-center gap-3">
           <span data-tauri-drag-region className="pointer-events-none text-fg">
@@ -135,7 +150,9 @@ function AppShell() {
           </button>
         </div>
 
-        <WindowControls />
+        {/* Windows/Linux draw custom caption controls; macOS uses its native
+            traffic lights (enabled via tauri.macos.conf.json). */}
+        {!isMacOS && <WindowControls />}
       </header>
 
       <main className="flex-1 min-h-0 overflow-y-auto flex flex-col">
@@ -160,6 +177,7 @@ function AppShell() {
               items={activeBatch}
               onBack={backgroundBatch}
               onConvertAnother={returnToConverter}
+              onKeepBack={returnKeepingClips}
             />
           ) : showProgress && activeJob ? (
             <JobProgress
@@ -168,6 +186,7 @@ function AppShell() {
               inputMeta={activeJob.input}
               onBack={returnToConverter}
               onConvertAnother={returnToConverter}
+              onKeepBack={returnKeepingClips}
             />
           ) : null}
         </div>

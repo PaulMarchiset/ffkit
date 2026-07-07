@@ -76,7 +76,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             output_folder: None,
-            output_naming: "{name}_ffkit".to_string(),
+            output_naming: "{name}_{quality}_ffkit".to_string(),
             default_quality: "medium".to_string(),
             hardware_accel: "auto".to_string(),
             update_channel: "stable".to_string(),

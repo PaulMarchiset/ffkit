@@ -91,15 +91,15 @@ async fn encode_sample(
 ) -> Result<u64, String> {
     let temp = std::env::temp_dir().join(format!("ffkit-estimate-{}.mp4", uuid::Uuid::new_v4()));
 
-    let mut args = vec![
-        "-y".to_string(),
-        "-ss".to_string(),
-        format!("{start_secs}"),
-        "-i".to_string(),
-        path.to_string(),
-        "-t".to_string(),
-        format!("{sample_secs}"),
-    ];
+    // Mirror the real job's VAAPI handling so the sample encodes on the same
+    // path (device before -i, hwupload filter); no-ops for other encoders.
+    let mut args = vec!["-y".to_string(), "-ss".to_string(), format!("{start_secs}")];
+    args.extend(crate::ffmpeg::presets::pre_input_args(encoder));
+    args.push("-i".to_string());
+    args.push(path.to_string());
+    args.push("-t".to_string());
+    args.push(format!("{sample_secs}"));
+    args.extend(crate::ffmpeg::presets::hw_upload_filter(encoder));
     args.extend(preset_args(quality, encoder));
     args.push(temp.to_string_lossy().to_string());
 

@@ -250,6 +250,86 @@ export function applyPromptValues(
   return result;
 }
 
+// Muxer / codec → output container extension. Keeps the output file name in
+// sync with what a hand-edited Advanced-mode command actually encodes, so the
+// container can hold the streams (writing H.264 into a `.gif`/`.mp3` name makes
+// ffmpeg fail with a cryptic "Invalid argument"). Only the codecs the app can
+// produce are mapped; anything unknown yields no guess (caller keeps its ext).
+const FORMAT_EXT: Record<string, string> = {
+  mp4: "mp4",
+  mov: "mov",
+  matroska: "mkv",
+  webm: "webm",
+  gif: "gif",
+  mp3: "mp3",
+  wav: "wav",
+  flac: "flac",
+  ipod: "m4a",
+};
+const VIDEO_CODEC_EXT: Record<string, string> = {
+  libx264: "mp4",
+  libx265: "mp4",
+  h264: "mp4",
+  hevc: "mp4",
+  mpeg4: "mp4",
+  libvpx: "webm",
+  "libvpx-vp9": "webm",
+  vp8: "webm",
+  vp9: "webm",
+  gif: "gif",
+  prores: "mov",
+  prores_ks: "mov",
+};
+const AUDIO_CODEC_EXT: Record<string, string> = {
+  libmp3lame: "mp3",
+  mp3: "mp3",
+  pcm_s16le: "wav",
+  pcm_s24le: "wav",
+  pcm_s32le: "wav",
+  flac: "flac",
+  libopus: "opus",
+  opus: "opus",
+  aac: "m4a",
+};
+
+/** Value of the last occurrence of any of `flags` in `tokens` (e.g. the codec
+ *  after `-c:v`). Returns undefined when the flag isn't present or is trailing. */
+function valueAfter(tokens: string[], flags: string[]): string | undefined {
+  for (let i = tokens.length - 1; i >= 0; i--) {
+    if (flags.includes(tokens[i]) && i + 1 < tokens.length) return tokens[i + 1];
+  }
+  return undefined;
+}
+
+/**
+ * Best-effort guess of the output container extension a raw ffmpeg command
+ * produces, from its explicit `-f` muxer or its output codecs. Returns null when
+ * the command only copies streams (`-c copy`) or uses no recognizable codec —
+ * the container is genuinely ambiguous then, so callers fall back to their own
+ * extension (the selected template's). Used by Advanced mode to keep the output
+ * file name valid for a command the user has edited away from its template.
+ */
+export function inferContainerExt(command: string): string | null {
+  const tokens = command.toLowerCase().split(/\s+/).filter(Boolean);
+
+  const fmt = valueAfter(tokens, ["-f"]);
+  if (fmt) return FORMAT_EXT[fmt] ?? fmt;
+
+  const vcodec = valueAfter(tokens, ["-c:v", "-codec:v", "-vcodec"]);
+  if (vcodec && vcodec !== "copy" && VIDEO_CODEC_EXT[vcodec]) {
+    return VIDEO_CODEC_EXT[vcodec];
+  }
+
+  // Audio container only matters when there's no (recognized) video stream —
+  // e.g. an extract command (`-vn -c:a libmp3lame`).
+  const acodec = valueAfter(tokens, ["-c:a", "-codec:a", "-acodec"]);
+  if (acodec && acodec !== "copy" && AUDIO_CODEC_EXT[acodec]) {
+    return AUDIO_CODEC_EXT[acodec];
+  }
+
+  return null;
+}
+
 export function defaultCommandTemplate(): string {
   const tpl = FEATURE_TEMPLATES.find((t) => t.id === DEFAULT_TEMPLATE_ID);
   if (!tpl) throw new Error(`Missing default template '${DEFAULT_TEMPLATE_ID}'`);

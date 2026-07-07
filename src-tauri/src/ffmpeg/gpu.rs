@@ -42,6 +42,25 @@ pub fn detect_gpus() -> GpuPresence {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    {
+        // `system_profiler SPDisplaysDataType` lists each GPU as
+        // "Chipset Model: <name>" (e.g. "Apple M1 Pro", "AMD Radeon Pro 5500M").
+        if let Some(text) = run_quiet("system_profiler", &["SPDisplaysDataType"]) {
+            for line in text.lines() {
+                if let Some(name) = line.trim().strip_prefix("Chipset Model:") {
+                    let name = name.trim();
+                    if !name.is_empty() {
+                        // Sets any nvidia/intel/amd flag (Intel Macs) and records
+                        // the name (Apple SoCs match no vendor flag — that's fine,
+                        // VideoToolbox is probe-gated, not presence-gated).
+                        classify_vendor_text(name, &mut g);
+                    }
+                }
+            }
+        }
+    }
+
     g
 }
 

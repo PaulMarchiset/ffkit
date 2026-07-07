@@ -71,14 +71,21 @@ export function Select({ value, onChange, options }: Props) {
                   setOpen(false);
                 }}
                 className={cn(
-                  "flex w-full items-center justify-between gap-3 px-3 py-1.5 rounded-md text-sm whitespace-nowrap transition-colors",
+                  "flex w-full items-center gap-2 pl-3 pr-8 py-1.5 rounded-md text-sm whitespace-nowrap transition-colors",
                   isSelected
                     ? "bg-elevate-4 text-fg"
                     : "text-subtle hover:bg-elevate-2 hover:text-fg",
                 )}
               >
+                {/* Leading check with a reserved slot (invisible when unselected)
+                    so every option's label starts at the same x position. */}
+                <Check
+                  className={cn(
+                    "w-3.5 h-3.5 flex-shrink-0 text-accent",
+                    !isSelected && "invisible",
+                  )}
+                />
                 {o.label}
-                {isSelected && <Check className="w-3.5 h-3.5 text-accent" />}
               </button>
             );
           })}

@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, FolderOpen, Minus, Monitor, Moon, Plus, RefreshCw, Sun } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { pickOutputFolder } from "@/lib/dialogs";
 import { systemService } from "@/lib/services/systemService";
+import { filesService } from "@/lib/services/filesService";
 import { useSettings } from "@/lib/settingsContext";
 import { useUpdater } from "@/lib/updaterContext";
 import type {
@@ -19,6 +20,9 @@ import { Row } from "./ui/Row";
 import { Select } from "./ui/Select";
 import { Toggle } from "./ui/Toggle";
 import { FeatherIcon, LuggageIcon, DiamondIcon } from "./icons/QualityIcons";
+import { ExternalLinkIcon } from "./icons/ExternalLinkIcon";
+import { PlaceholderHint } from "./PlaceholderHint";
+import { insertAtCaret } from "@/lib/caret";
 
 interface Props {
   onBack: () => void;
@@ -50,6 +54,14 @@ export function SettingsPanel({ onBack }: Props) {
   // whenever it diverges from the canonical settings — there is no Save button.
   const [settings, setLocal] = useState<Settings | null>(persisted);
   const [appVersion, setAppVersion] = useState("");
+  const [ffmpegVersion, setFfmpegVersion] = useState("");
+  // Ref to the naming input so the placeholder hints can insert at its caret.
+  const namingRef = useRef<HTMLInputElement>(null);
+  const insertNaming = (token: string) => {
+    if (namingRef.current) {
+      insertAtCaret(namingRef.current, token, (v) => update("outputNaming", v));
+    }
+  };
   // Update state is shared with the startup check / banner so a check or install
   // started in either place is reflected in both.
   const { state: updateState, check, install } = useUpdater();
@@ -62,6 +74,10 @@ export function SettingsPanel({ onBack }: Props) {
     systemService
       .appVersion()
       .then(setAppVersion)
+      .catch(() => {});
+    systemService
+      .ffmpegVersion()
+      .then(setFfmpegVersion)
       .catch(() => {});
   }, []);
 
@@ -183,6 +199,7 @@ export function SettingsPanel({ onBack }: Props) {
                 &gt;
               </span>
               <input
+                ref={namingRef}
                 type="text"
                 value={settings.outputNaming}
                 onChange={(e) => update("outputNaming", e.target.value)}
@@ -192,10 +209,10 @@ export function SettingsPanel({ onBack }: Props) {
             </div>
             <p className="text-xs text-muted mt-2">
               {t("settings.naming.helpBefore")}{" "}
-              <code className="text-accent">&#123;name&#125;</code>{" "}
-              <code className="text-accent">&#123;date&#125;</code>{" "}
-              <code className="text-accent">&#123;quality&#125;</code> {t("command.helpMid")}{" "}
-              <code className="text-accent">&#123;ext&#125;</code> {t("settings.naming.helpAfter")}
+              <PlaceholderHint token="{name}" onInsert={insertNaming} />{" "}
+              <PlaceholderHint token="{date}" onInsert={insertNaming} />{" "}
+              <PlaceholderHint token="{quality}" onInsert={insertNaming} /> {t("command.helpMid")}{" "}
+              <PlaceholderHint token="{ext}" onInsert={insertNaming} /> {t("settings.naming.helpAfter")}
             </p>
           </div>
         </Section>
@@ -351,6 +368,21 @@ export function SettingsPanel({ onBack }: Props) {
                   ? t("update.install")
                   : t("settings.updates.checkButton")}
               <RefreshCw className="w-4 h-4 text-muted" />
+            </button>
+          </Row>
+          <Row
+            label={t("settings.ffmpeg.label")}
+            description={
+              ffmpegVersion ? `FFmpeg ${ffmpegVersion}` : t("settings.ffmpeg.description")
+            }
+          >
+            <button
+              onClick={() => filesService.openUrl("https://ffmpeg.org")}
+              title="ffmpeg.org"
+              className="flex items-center gap-4 px-3 py-2 text-sm rounded-lg border border-border-soft text-fg hover:bg-elevate-2 transition-colors"
+            >
+              {t("settings.ffmpeg.website")}
+              <ExternalLinkIcon className="w-4 h-4 text-muted" />
             </button>
           </Row>
         </Section>

@@ -42,6 +42,7 @@ pub fn run() {
             presets::apply_preset,
             system::open_path,
             system::open_url,
+            system::ffmpeg_version,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

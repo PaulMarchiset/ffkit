@@ -15,9 +15,10 @@ import {
   defaultPromptValues,
   defaultTemplateExt,
   FEATURE_TEMPLATES,
+  inferContainerExt,
   type FeatureTemplate,
 } from "@/lib/ffmpeg-args";
-import { replaceExtension } from "@/lib/path";
+import { basename, outputPathIssue, replaceExtension } from "@/lib/path";
 import { useTranslation } from "react-i18next";
 import { RefreshCw, Zap } from "lucide-react";
 
@@ -157,13 +158,19 @@ export function AdvancedMode({ inputFile, outputPath, onJobStart }: Props) {
   async function handleRun() {
     if (!inputFile || !outputPath) return;
     setError(null);
+
+    // Catch an output name ffmpeg can't open (missing extension, or a Windows
+    // reserved character) up front, with a precise message instead of ffmpeg's
+    // cryptic "Error opening output files: Invalid argument". finalOutput's
+    // extension already follows the command (see the finalExt hoist above).
+    const issue = outputPathIssue(finalOutput);
+    if (issue) {
+      setError(t(`output.${issue.key}`, { name: issue.name, char: issue.char }));
+      return;
+    }
+
     setRunning(true);
     try {
-      // The incoming outputPath is always the mp4 base from SimpleMode; correct
-      // its extension to the active template's format (ffmpeg picks the muxer
-      // from the output file name). For mp4 templates this is a no-op.
-      const finalOutput = replaceExtension(outputPath, activeExt);
-
       // The backend substitutes {input}/{output} and tokenizes the template
       // (see ffmpeg::raw_args). The frontend only forwards the template + paths.
       const jobId = await jobsService.start({
@@ -187,6 +194,12 @@ export function AdvancedMode({ inputFile, outputPath, onJobStart }: Props) {
       setRunning(false);
     }
   }
+
+  // Resolve the output path exactly as handleRun will, so the UI can both show
+  // it and validate it live. When the command has been edited away from its
+  // template, the container follows the command; otherwise the template's ext.
+  const finalExt = (cmd.isDirty ? inferContainerExt(cmd.command) : null) ?? activeExt;
+  const finalOutput = outputPath ? replaceExtension(outputPath, finalExt) : "";
 
   // The currently-applied saved preset (if any) — surfaces the "Update preset"
   // action next to the template pills so edits can be saved back in place.
@@ -240,6 +253,12 @@ export function AdvancedMode({ inputFile, outputPath, onJobStart }: Props) {
         onValueChange={handleParamChange}
         inputFile={inputFile}
       />
+
+      {finalOutput && (
+        <p className="text-xs text-muted truncate" title={finalOutput}>
+          {t("output.willWrite")}: <span className="font-mono">{basename(finalOutput)}</span>
+        </p>
+      )}
 
       {error && <p className="text-sm text-red-400">{error}</p>}
 

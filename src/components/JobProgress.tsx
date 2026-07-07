@@ -18,6 +18,8 @@ interface Props {
   onBack: () => void;
   /** Start fresh after a finished job (clears the selected media). */
   onConvertAnother: () => void;
+  /** Return to the converter keeping the selected clips (failed/cancelled). */
+  onKeepBack: () => void;
 }
 
 export function JobProgress({
@@ -26,6 +28,7 @@ export function JobProgress({
   inputMeta,
   onBack,
   onConvertAnother,
+  onKeepBack,
 }: Props) {
   const { progress, done, logLines } = useJobEvents(jobId);
   const [cancelling, setCancelling] = useState(false);
@@ -85,7 +88,7 @@ export function JobProgress({
       )}
 
       {status === "failed" && done?.error && (
-        <p className="text-sm text-red-400 font-mono text-center max-w-sm break-all px-2">
+        <p className="text-sm text-red-400 font-mono text-center max-w-sm text-balance break-words px-2">
           {done.error}
         </p>
       )}
@@ -96,6 +99,7 @@ export function JobProgress({
         onCancel={handleCancel}
         onBack={onBack}
         onConvertAnother={onConvertAnother}
+        onKeepBack={onKeepBack}
       />
 
       {(status === "running" || status === "failed") && logLines.length > 0 && (

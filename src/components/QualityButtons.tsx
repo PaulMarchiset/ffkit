@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/cn";
-import { QUALITY_PRESETS, type QualityPreset } from "@/lib/presets";
+import { QUALITY_PRESETS, type QualityPreset } from "@/lib/qualityPresets";
 import type { Quality } from "@/lib/types";
 import { FeatherIcon, LuggageIcon, DiamondIcon } from "./icons/QualityIcons";
 

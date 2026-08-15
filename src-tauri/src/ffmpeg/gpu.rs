@@ -121,7 +121,7 @@ pub fn detect_gpus() -> GpuPresence {
     g
 }
 
-fn mark_active_gpu_hint(g: &mut GpuPresence, active_name: &str) {
+pub(crate) fn mark_active_gpu_hint(g: &mut GpuPresence, active_name: &str) {
     for gpu in &mut g.gpus {
         gpu.is_active_hint = gpu.name.eq_ignore_ascii_case(active_name);
     }
@@ -193,7 +193,7 @@ fn detect_active_gpu_linux() -> Option<String> {
     None
 }
 
-fn classify_gpu(name: impl AsRef<str>, memory_mb: Option<u64>, g: &mut GpuPresence) {
+pub(crate) fn classify_gpu(name: impl AsRef<str>, memory_mb: Option<u64>, g: &mut GpuPresence) {
     let name = name.as_ref().trim();
     if name.is_empty() || g.gpus.iter().any(|gpu| gpu.name == name) {
         return;
@@ -375,4 +375,5 @@ mod tests {
         assert!(primary.as_ref().unwrap().is_active_hint);
         assert_eq!(primary.as_ref().unwrap().vendor, "nvidia");
     }
+
 }

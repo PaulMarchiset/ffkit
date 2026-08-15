@@ -126,20 +126,44 @@ fn hardware_present_for(vendor: Vendor, gpus: &GpuPresence) -> bool {
         .next();
 
     let primary_vendor = gpus.primary.as_ref().map(|gpu| gpu.vendor.as_str());
-    let matches_vendor = |expected: &str| {
+    let vendor_groups = gpus
+        .gpus
+        .iter()
+        .map(|gpu| gpu.vendor.as_str())
+        .collect::<Vec<_>>();
+    let unique_vendors = vendor_groups
+        .iter()
+        .copied()
+        .filter(|vendor| !vendor.is_empty())
+        .collect::<std::collections::BTreeSet<_>>()
+        .len();
+
+    let active_or_primary_matches = |expected: &str| {
         active_vendor
-            .map(|current| current.eq_ignore_ascii_case(expected))
-            .or_else(|| {
-                primary_vendor
-                    .map(|current| current.eq_ignore_ascii_case(expected))
-            })
-            .unwrap_or(false)
+            .or(primary_vendor)
+            .is_some_and(|current| current.eq_ignore_ascii_case(expected))
+    };
+
+    let global_vendor_present = |expected: &str| match expected {
+        "nvidia" => gpus.nvidia,
+        "intel" => gpus.intel,
+        "amd" => gpus.amd,
+        _ => false,
     };
 
     match vendor {
-        Vendor::Nvidia => matches_vendor("nvidia") || gpus.nvidia,
-        Vendor::Intel => matches_vendor("intel") || gpus.intel,
-        Vendor::Amd => matches_vendor("amd") || gpus.amd,
+        Vendor::Nvidia => {
+            active_or_primary_matches("nvidia")
+                || (global_vendor_present("nvidia") && unique_vendors <= 1)
+        }
+        Vendor::Intel => {
+            active_or_primary_matches("intel")
+                || (global_vendor_present("intel") && unique_vendors <= 1)
+        }
+        Vendor::Amd => {
+            active_or_primary_matches("amd")
+                || (global_vendor_present("amd") && unique_vendors <= 1)
+        }
         // VideoToolbox and VAAPI: we don't gate on detection; if the encoder is
         // compiled in and the probe fails, that's a real failure on those platforms.
         Vendor::Apple | Vendor::LinuxOpen => false,
@@ -261,5 +285,22 @@ fn summarize_stderr(stderr: &str) -> String {
         format!("{truncated}…")
     } else {
         last.to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ffmpeg::gpu::{classify_gpu, GpuPresence, mark_active_gpu_hint};
+
+    #[test]
+    fn hybrid_laptop_rejects_fake_nvidia_fallback_when_intel_is_active() {
+        let mut g = GpuPresence::default();
+        classify_gpu("Intel(R) UHD Graphics 770", None, &mut g);
+        classify_gpu("NVIDIA GeForce RTX 4060 Laptop GPU", Some(8192), &mut g);
+        mark_active_gpu_hint(&mut g, "Intel(R) UHD Graphics 770");
+
+        assert!(!hardware_present_for(Vendor::Nvidia, &g));
+        assert!(hardware_present_for(Vendor::Intel, &g));
     }
 }

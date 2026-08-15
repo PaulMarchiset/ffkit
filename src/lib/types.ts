@@ -89,11 +89,21 @@ export interface HwEncoder {
   warning?: string;
 }
 
+export interface GpuInfo {
+  vendor: string;
+  name: string;
+  isIntegrated: boolean;
+  isDiscrete: boolean;
+  score: number;
+}
+
 export interface GpuPresence {
   nvidia: boolean;
   intel: boolean;
   amd: boolean;
   names: string[];
+  gpus: GpuInfo[];
+  primary?: GpuInfo;
 }
 
 export interface EncoderList {

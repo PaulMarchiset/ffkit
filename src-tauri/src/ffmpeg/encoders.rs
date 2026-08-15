@@ -118,16 +118,28 @@ pub async fn detect_hw_encoders(app: &AppHandle) -> EncoderList {
 }
 
 fn hardware_present_for(vendor: Vendor, gpus: &GpuPresence) -> bool {
+    let active_vendor = gpus
+        .gpus
+        .iter()
+        .filter(|gpu| gpu.is_active_hint)
+        .map(|gpu| gpu.vendor.as_str())
+        .next();
+
     let primary_vendor = gpus.primary.as_ref().map(|gpu| gpu.vendor.as_str());
-    let primary_matches = |expected: &str| match primary_vendor {
-        Some(current) => current.eq_ignore_ascii_case(expected),
-        None => false,
+    let matches_vendor = |expected: &str| {
+        active_vendor
+            .map(|current| current.eq_ignore_ascii_case(expected))
+            .or_else(|| {
+                primary_vendor
+                    .map(|current| current.eq_ignore_ascii_case(expected))
+            })
+            .unwrap_or(false)
     };
 
     match vendor {
-        Vendor::Nvidia => primary_matches("nvidia") || gpus.nvidia,
-        Vendor::Intel => primary_matches("intel") || gpus.intel,
-        Vendor::Amd => primary_matches("amd") || gpus.amd,
+        Vendor::Nvidia => matches_vendor("nvidia") || gpus.nvidia,
+        Vendor::Intel => matches_vendor("intel") || gpus.intel,
+        Vendor::Amd => matches_vendor("amd") || gpus.amd,
         // VideoToolbox and VAAPI: we don't gate on detection; if the encoder is
         // compiled in and the probe fails, that's a real failure on those platforms.
         Vendor::Apple | Vendor::LinuxOpen => false,

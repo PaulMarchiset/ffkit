@@ -94,6 +94,8 @@ export interface GpuInfo {
   name: string;
   isIntegrated: boolean;
   isDiscrete: boolean;
+  memoryMb?: number;
+  isActiveHint: boolean;
   score: number;
 }
 

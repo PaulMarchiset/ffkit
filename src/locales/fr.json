@@ -244,7 +244,8 @@
     "hardwareAccel": {
       "label": "Accélération matérielle",
       "description": "Utiliser le GPU si disponible",
-      "auto": "Auto (recommandé)",
+      "auto": "Auto",
+      "recommended": "recommandé",
       "software": "Forcer le logiciel (libx264)"
     },
     "detectedGpu": {

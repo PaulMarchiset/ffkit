@@ -5,6 +5,8 @@ import { cn } from "@/lib/cn";
 export interface SelectOption {
   value: string;
   label: string;
+  /** Short accent-colored chip after the label (e.g. "recommended"). */
+  badge?: string;
 }
 
 interface Props {
@@ -45,6 +47,7 @@ export function Select({ value, onChange, options }: Props) {
         className="flex items-center gap-2 pl-3 pr-2.5 py-2 text-sm rounded-lg border border-border-soft text-fg hover:bg-elevate-2 focus:border-accent/50 outline-none transition-colors cursor-pointer"
       >
         <span className="truncate">{selected?.label ?? ""}</span>
+        {selected?.badge && <OptionBadge>{selected.badge}</OptionBadge>}
         <ChevronDown
           className={cn(
             "w-4 h-4 text-muted transition-transform",
@@ -86,11 +89,20 @@ export function Select({ value, onChange, options }: Props) {
                   )}
                 />
                 {o.label}
+                {o.badge && <OptionBadge>{o.badge}</OptionBadge>}
               </button>
             );
           })}
         </div>
       )}
     </div>
+  );
+}
+
+function OptionBadge({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="flex-shrink-0 flex items-center h-5 px-2 rounded-md text-xs leading-none text-accent bg-accent/10">
+      {children}
+    </span>
   );
 }

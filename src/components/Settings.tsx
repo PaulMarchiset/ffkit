@@ -154,7 +154,11 @@ export function SettingsPanel({ onBack, encoders }: Props) {
   // support for this already existed (`resolve_encoder_from` accepts any
   // known encoder name) — this just surfaces it.
   const hwAccelOptions = [
-    { value: "auto", label: t("settings.hardwareAccel.auto") },
+    {
+      value: "auto",
+      label: t("settings.hardwareAccel.auto"),
+      badge: t("settings.hardwareAccel.recommended"),
+    },
     { value: "software", label: t("settings.hardwareAccel.software") },
     ...(encoders?.available ?? [])
       .filter((e) => e.codec === "h264")
@@ -309,7 +313,10 @@ export function SettingsPanel({ onBack, encoders }: Props) {
             }
           >
             {primaryGpu?.isActiveHint && (
-              <span className="text-xs px-2 py-1 rounded-md leading-none text-accent bg-accent/10">
+              /* flex (not inline) + h-5 = the label's text-sm line height, so
+                 the badge sits exactly level with the "Detected GPU" line
+                 instead of riding the parent line box's baseline. */
+              <span className="flex items-center h-5 px-2 rounded-md text-xs leading-none text-accent bg-accent/10">
                 {t("settings.detectedGpu.active")}
               </span>
             )}

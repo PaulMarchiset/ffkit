@@ -21,7 +21,9 @@ export interface FileInfo {
 
 export type Quality = "low" | "medium" | "lossless";
 export type JobMode = "preset" | "raw";
-export type HardwareAccel = "auto" | "software";
+/** "auto" (best detected hardware encoder) | "software" (force libx264) | a
+ *  specific `HwEncoder.name` (e.g. "h264_nvenc") to pin one encoder. */
+export type HardwareAccel = "auto" | "software" | (string & {});
 export type UpdateChannel = "stable" | "beta";
 export type Theme = "system" | "light" | "dark";
 export type LanguagePref = "system" | "en" | "fr";
@@ -85,8 +87,15 @@ export type JobViewStatus = "running" | "success" | "cancelled" | "failed";
 export interface HwEncoder {
   name: string;
   codec: string;
+  /** Display name of the family this encoder belongs to, e.g. "NVIDIA",
+   *  "Intel", "AMD", "Apple", "VAAPI". */
+  vendor: string;
   probed: boolean;
   warning?: string;
+  /** "-hwaccel" method (e.g. "cuda", "vaapi") confirmed by a real probe to
+   *  decode straight into a format this encoder accepts — a fully
+   *  GPU-resident pipeline. Undefined means decode stays on the CPU. */
+  decodeHwaccel?: string;
 }
 
 export interface GpuInfo {
@@ -114,6 +123,12 @@ export interface EncoderList {
   bestH265?: string;
   gpus: GpuPresence;
   warnings: string[];
+  /** Recommended concurrent-job ceiling when the resolved encoder is software
+   *  (libx264/5), from CPU core count. */
+  recommendedConcurrencySoftware: number;
+  /** Recommended ceiling when the resolved encoder is hardware, from the
+   *  primary GPU's capability. Absent when no hardware encoder is usable. */
+  recommendedConcurrencyHardware?: number;
 }
 
 export interface Settings {

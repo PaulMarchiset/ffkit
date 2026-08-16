@@ -53,7 +53,9 @@ pub async fn estimate_output_size(
         return Err("clip has no duration".to_string());
     }
 
-    let encoder = resolve_encoder(&state).await;
+    // Only the encoder name matters here — decode acceleration changes speed,
+    // not output size, so the estimator doesn't need it (see `ResolvedEncoder`).
+    let encoder = resolve_encoder(&state).await.name;
     let sample_secs = SAMPLE_SECS.min(duration_secs);
 
     // Whole clip fits in one window → encode it once for an exact figure. No

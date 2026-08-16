@@ -37,6 +37,8 @@ const DEFAULT_INVOKE_RESPONSES: Record<string, InvokeResponder> = {
     bestH265: null,
     gpus: { nvidia: false, intel: false, amd: false, names: [] },
     warnings: [],
+    recommendedConcurrencySoftware: 4,
+    recommendedConcurrencyHardware: null,
   }),
   probe_file: () => ({
     path: "C:\\videos\\sample.mp4",

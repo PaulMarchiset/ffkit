@@ -115,6 +115,18 @@ pub fn detect_gpus() -> GpuPresence {
                 }
             }
         }
+        // macOS's GPU vendor space is closed: anything that didn't match the
+        // nvidia/intel/amd substrings below — chiefly Apple Silicon, reported
+        // as e.g. "Apple M3 Pro" — is Apple's own GPU. There's no other
+        // possibility on this platform, so promote it from the generic
+        // "unknown" classification instead of leaving it unattributed.
+        for gpu in &mut g.gpus {
+            if gpu.vendor == "unknown" {
+                gpu.vendor = "apple".to_string();
+                let lower = gpu.name.to_ascii_lowercase();
+                gpu.score = gpu_score("apple", &lower, gpu.is_integrated, gpu.is_discrete, gpu.memory_mb);
+            }
+        }
     }
 
     g.set_primary();
@@ -149,6 +161,27 @@ fn parse_windows_gpu_entry(raw: &str) -> Option<(&str, Option<u64>)> {
 }
 
 fn detect_active_gpu_windows() -> Option<String> {
+    // Prefer the adapter currently driving a display: WMI only populates the
+    // Current*Resolution fields for adapter(s) actually in use, which is a
+    // much stronger "is this the active GPU" signal on hybrid/Optimus laptops
+    // than VRAM size — a dGPU can easily outrank an idle iGPU on paper while
+    // the desktop is being rendered entirely by the iGPU.
+    if let Some(text) = run_quiet(
+        "powershell",
+        &[
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "(Get-CimInstance Win32_VideoController | Where-Object { $_.CurrentHorizontalResolution } | Select-Object -First 1 -ExpandProperty Name) 2>$null",
+        ],
+    ) {
+        if let Some(name) = text.lines().next().map(str::trim).filter(|n| !n.is_empty()) {
+            return Some(name.to_string());
+        }
+    }
+
+    // Nothing reports as actively driving a display (e.g. a headless
+    // GPU-compute box) — fall back to the old "most VRAM" heuristic.
     let text = run_quiet(
         "powershell",
         &[
@@ -216,7 +249,13 @@ pub(crate) fn classify_gpu(name: impl AsRef<str>, memory_mb: Option<u64>, g: &mu
     } else if lower.contains("amd") || lower.contains("radeon") || lower.contains("ati") {
         "amd"
     } else {
-        return;
+        // Previously dropped entirely — which silently erased anything that
+        // doesn't self-report as nvidia/intel/amd (Apple Silicon, less common
+        // vendors like Moore Threads/Loongson on Linux, etc.). Keep it: an
+        // unrecognized adapter still deserves to show up as *a* GPU, still
+        // count toward "is there more than one GPU" logic, and still be
+        // eligible as primary when it's the only one detected.
+        "unknown"
     };
 
     let is_integrated = lower.contains("integrated")
@@ -277,8 +316,12 @@ fn gpu_score(vendor: &str, lower: &str, is_integrated: bool, is_discrete: bool, 
     let mut score = match vendor {
         "nvidia" => 400,
         "amd" => 350,
+        "apple" => 350,
         "intel" => 300,
-        _ => 0,
+        // Unrecognized vendor: not zero — an unfamiliar brand string isn't
+        // evidence of weak hardware, just of a name this heuristic doesn't
+        // know yet. VRAM/generation bonuses below still apply on top.
+        _ => 150,
     };
 
     if is_discrete {
@@ -305,6 +348,39 @@ fn gpu_score(vendor: &str, lower: &str, is_integrated: bool, is_discrete: bool, 
     }
 
     score
+}
+
+/// A hardware-aware ceiling for concurrent *software* (libx264/libx265) jobs.
+/// Each job is itself multi-threaded, so concurrency should grow slower than
+/// raw core count — running as many jobs as cores would have every job
+/// fighting the others for the same threads. This is a default ceiling for
+/// the Settings UI, not a hard technical limit; the user can still pick any
+/// value up to it.
+pub fn recommended_concurrency_software(cpu_cores: usize) -> u32 {
+    (cpu_cores / 2).max(1).min(8) as u32
+}
+
+/// A hardware-aware ceiling for concurrent *hardware-encoded* jobs, from the
+/// primary GPU's detected capability. Deliberately conservative: real NVENC/
+/// QSV/AMF concurrent-session behavior depends on the exact chip and driver,
+/// which isn't reliably inferrable from a name string — this is a starting
+/// point the user can raise or lower, not a guarantee the hardware enforces.
+pub fn recommended_concurrency_hardware(primary: Option<&GpuInfo>) -> u32 {
+    let Some(gpu) = primary else { return 2 };
+
+    if gpu.is_integrated {
+        // Shares memory bandwidth/power budget with the whole system.
+        return 2;
+    }
+
+    let vram_mb = gpu.memory_mb.unwrap_or(0);
+    if gpu.score >= 500 && vram_mb >= 6144 {
+        6
+    } else if vram_mb >= 4096 {
+        3
+    } else {
+        2
+    }
 }
 
 fn nvidia_smi_gpu_names() -> Vec<String> {
@@ -376,4 +452,50 @@ mod tests {
         assert_eq!(primary.as_ref().unwrap().vendor, "nvidia");
     }
 
+    #[test]
+    fn unrecognized_vendor_is_kept_not_dropped() {
+        // Regression: this used to vanish entirely (early `return` in
+        // classify_gpu) — invisible on e.g. Apple Silicon before the macOS
+        // "unknown" → "apple" promotion runs, and on any less-common vendor
+        // on other platforms.
+        let mut g = GpuPresence::default();
+        classify_gpu("Moore Threads MTT S80", None, &mut g);
+
+        assert_eq!(g.gpus.len(), 1);
+        assert_eq!(g.gpus[0].vendor, "unknown");
+        assert!(g.primary().is_some(), "an unknown-vendor GPU should still be eligible as primary");
+    }
+
+    #[test]
+    fn concurrency_ceiling_is_lower_for_integrated_than_discrete() {
+        let integrated = GpuInfo {
+            vendor: "intel".to_string(),
+            name: "Intel(R) Iris Xe Graphics".to_string(),
+            is_integrated: true,
+            is_discrete: false,
+            memory_mb: None,
+            is_active_hint: false,
+            score: 380,
+        };
+        let discrete = GpuInfo {
+            vendor: "nvidia".to_string(),
+            name: "NVIDIA GeForce RTX 4070".to_string(),
+            is_integrated: false,
+            is_discrete: true,
+            memory_mb: Some(12288),
+            is_active_hint: false,
+            score: 700,
+        };
+
+        assert_eq!(recommended_concurrency_hardware(Some(&integrated)), 2);
+        assert!(recommended_concurrency_hardware(Some(&discrete)) > 2);
+        assert_eq!(recommended_concurrency_hardware(None), 2);
+    }
+
+    #[test]
+    fn software_concurrency_scales_with_cores_but_stays_bounded() {
+        assert_eq!(recommended_concurrency_software(1), 1);
+        assert_eq!(recommended_concurrency_software(4), 2);
+        assert_eq!(recommended_concurrency_software(32), 8);
+    }
 }

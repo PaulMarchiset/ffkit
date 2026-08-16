@@ -171,7 +171,7 @@ function AppShell() {
               opened from any screen; closing it (view → "main") falls back to
               the still-active batch / single job. */}
           {view === "settings" ? (
-            <SettingsPanel onBack={() => setView("main")} />
+            <SettingsPanel onBack={() => setView("main")} encoders={encoders} />
           ) : showBatch && activeBatch ? (
             <BatchProgress
               items={activeBatch}

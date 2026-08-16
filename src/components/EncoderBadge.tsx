@@ -15,8 +15,11 @@ export function EncoderBadge({ loading, encoders }: Props) {
 
   const best = encoders.available.find((e) => e.name === encoders.bestH264);
   const probed = best?.probed ?? true;
+  // Decoding is also GPU-accelerated for this encoder (confirmed by a real
+  // probe, not just theoretical support — see HwEncoder.decodeHwaccel).
+  const fullPipeline = best?.decodeHwaccel ? " · full GPU pipeline (decode+encode)" : "";
   const tooltip = probed
-    ? `${encoders.bestH264} (probed OK)`
+    ? `${encoders.bestH264} (probed OK)${fullPipeline}`
     : `${encoders.bestH264} — kept based on detected hardware; probe failed: ${best?.warning ?? "unknown reason"}`;
 
   return (

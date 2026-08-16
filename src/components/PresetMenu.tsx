@@ -48,6 +48,7 @@ export function PresetMenu({ presets, activeId, onApply, onRename, onDelete, onS
     noVideo: t("preset.summary.noVideo"),
     watermark: t("preset.summary.watermark"),
     trim: t("preset.summary.trim"),
+    cut: t("preset.summary.cut"),
     metadata: t("preset.summary.metadata"),
   };
 

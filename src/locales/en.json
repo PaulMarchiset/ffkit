@@ -113,6 +113,7 @@
     "strip-audio": "Strip audio",
     "strip-video": "Strip video",
     "trim": "Trim",
+    "cut": "Remove parts",
     "framerate": "Framerate",
     "gif": "GIF",
     "watermark": "Watermark",
@@ -170,12 +171,19 @@
       "noVideo": "no video",
       "watermark": "Watermark",
       "trim": "Trim",
+      "cut": "Remove parts",
       "metadata": "Clean metadata"
     }
   },
   "trim": {
     "selection": "Selection",
     "readingAudio": "Reading audio…"
+  },
+  "cut": {
+    "segments": "Parts to remove",
+    "keeps": "keeps {{duration}}",
+    "add": "Add a cut",
+    "remove": "Remove this cut"
   },
   "job": {
     "done": "Done.",

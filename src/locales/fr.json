@@ -113,6 +113,7 @@
     "strip-audio": "Retirer l'audio",
     "strip-video": "Retirer la vidéo",
     "trim": "Couper",
+    "cut": "Supprimer des passages",
     "framerate": "FPS",
     "gif": "GIF",
     "watermark": "Filigrane",
@@ -170,12 +171,19 @@
       "noVideo": "sans vidéo",
       "watermark": "Filigrane",
       "trim": "Découpe",
+      "cut": "Passages supprimés",
       "metadata": "Métadonnées nettoyées"
     }
   },
   "trim": {
     "selection": "Sélection",
     "readingAudio": "Lecture de l'audio…"
+  },
+  "cut": {
+    "segments": "Passages à supprimer",
+    "keeps": "conserve {{duration}}",
+    "add": "Ajouter une coupe",
+    "remove": "Retirer cette coupe"
   },
   "job": {
     "done": "Terminé.",

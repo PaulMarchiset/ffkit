@@ -1,9 +1,5 @@
 import { useState } from "react";
-import {
-  applyPromptValues,
-  defaultPromptValues,
-  type FeatureTemplate,
-} from "@/lib/ffmpeg-args";
+import { defaultPromptValues, type FeatureTemplate } from "@/lib/ffmpeg-args";
 
 export interface PromptTemplateState {
   pending: FeatureTemplate | null;
@@ -11,8 +7,6 @@ export interface PromptTemplateState {
   /** Begin editing a template's parameters, seeding defaults. */
   start(template: FeatureTemplate): void;
   setValue(key: string, value: string): void;
-  /** The template command with the current values substituted in. */
-  resolve(): string | null;
   cancel(): void;
 }
 
@@ -35,10 +29,6 @@ export function usePromptTemplate(): PromptTemplateState {
     },
     setValue(key, value) {
       setValues((prev) => ({ ...prev, [key]: value }));
-    },
-    resolve() {
-      if (!pending) return null;
-      return applyPromptValues(pending.command, values);
     },
     cancel() {
       setPending(null);

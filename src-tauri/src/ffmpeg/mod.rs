@@ -1,5 +1,6 @@
 pub mod encoders;
 pub mod events;
+pub mod family;
 pub mod gpu;
 pub mod presets;
 pub mod progress;

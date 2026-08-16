@@ -13,6 +13,7 @@ import type {
   UpdateChannel,
   Theme,
   LanguagePref,
+  EncoderList,
 } from "@/lib/types";
 import { cn } from "@/lib/cn";
 import { Section } from "./ui/Section";
@@ -26,6 +27,9 @@ import { insertAtCaret } from "@/lib/caret";
 
 interface Props {
   onBack: () => void;
+  /** Bootstrap-loaded encoder/GPU detection, for the concurrent-jobs ceiling
+   *  (see `maxConcurrent` below). `null` while still loading. */
+  encoders: EncoderList | null;
 }
 
 const QUALITY_SEGMENTS: { value: Quality; icon: React.ReactNode }[] = [
@@ -41,13 +45,22 @@ const THEME_SEGMENTS: { value: Theme; icon: React.ReactNode }[] = [
 ];
 
 const MIN_CONCURRENT = 1;
-const MAX_CONCURRENT = 4;
+// Fallback ceiling while `encoders` hasn't loaded yet (or detection failed) —
+// matches the old fixed cap so nothing regresses before the async fetch
+// resolves. Once loaded, the real ceiling comes from `maxConcurrent` below.
+const FALLBACK_MAX_CONCURRENT = 4;
 
 // Debounce window for auto-save so rapid edits (e.g. typing the name pattern)
 // coalesce into a single persist instead of writing on every keystroke.
 const AUTOSAVE_MS = 300;
 
-export function SettingsPanel({ onBack }: Props) {
+// GPU VRAM is reported in MB; round to a whole GB above 1024 for a figure
+// worth reading, otherwise keep MB precision (integrated GPUs, small values).
+function formatVram(mb: number): string {
+  return mb >= 1024 ? `${Math.round(mb / 1024)} GB` : `${mb} MB`;
+}
+
+export function SettingsPanel({ onBack, encoders }: Props) {
   const { t } = useTranslation();
   const { settings: persisted, saveSettings } = useSettings();
   // Local editable draft for instant UI feedback; auto-persisted (debounced)
@@ -90,6 +103,27 @@ export function SettingsPanel({ onBack }: Props) {
     return () => clearTimeout(id);
   }, [settings, persisted, saveSettings]);
 
+  // The ceiling depends on which encoder the current setting will actually
+  // resolve to: "software" always uses the CPU-derived number; "auto" uses
+  // the GPU-derived one (falling back to the software number when no
+  // hardware encoder is available at all, and to the old fixed cap before
+  // `encoders` has loaded).
+  const maxConcurrent =
+    settings?.hardwareAccel !== "software" && encoders?.recommendedConcurrencyHardware
+      ? encoders.recommendedConcurrencyHardware
+      : (encoders?.recommendedConcurrencySoftware ?? FALLBACK_MAX_CONCURRENT);
+
+  // A persisted value can exceed a freshly-computed (lower) ceiling — e.g. it
+  // was set on a beefier GPU, or `encoders` just finished loading with a more
+  // conservative number than the fallback. Clamp down rather than silently
+  // running more jobs than recommended; auto-save (above) persists the clamp.
+  useEffect(() => {
+    if (settings && settings.concurrentJobs > maxConcurrent) {
+      update("concurrentJobs", maxConcurrent);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [maxConcurrent, settings?.concurrentJobs]);
+
   function update<K extends keyof Settings>(key: K, value: Settings[K]) {
     setLocal((prev) => (prev ? { ...prev, [key]: value } : prev));
   }
@@ -114,10 +148,20 @@ export function SettingsPanel({ onBack }: Props) {
     );
   }
 
+  // "Auto"/"Software" first, then one entry per detected h264 hardware
+  // encoder (the codec presets actually use) so a specific GPU/vendor can be
+  // pinned instead of always deferring to auto's priority order. Backend
+  // support for this already existed (`resolve_encoder_from` accepts any
+  // known encoder name) — this just surfaces it.
   const hwAccelOptions = [
     { value: "auto", label: t("settings.hardwareAccel.auto") },
     { value: "software", label: t("settings.hardwareAccel.software") },
+    ...(encoders?.available ?? [])
+      .filter((e) => e.codec === "h264")
+      .map((e) => ({ value: e.name, label: `${e.vendor} (${e.name})` })),
   ];
+  const primaryGpu = encoders?.gpus.primary;
+  const otherGpuCount = (encoders?.gpus.gpus.length ?? 0) - (primaryGpu ? 1 : 0);
   const updateChannelOptions = [
     { value: "stable", label: t("settings.updateChannel.stable") },
     { value: "beta", label: t("settings.updateChannel.beta") },
@@ -250,6 +294,26 @@ export function SettingsPanel({ onBack }: Props) {
               options={hwAccelOptions}
             />
           </Row>
+          <Row
+            label={t("settings.detectedGpu.label")}
+            description={
+              primaryGpu
+                ? [
+                    `${primaryGpu.vendor.toUpperCase()} ${primaryGpu.name}`,
+                    primaryGpu.memoryMb ? formatVram(primaryGpu.memoryMb) : null,
+                    otherGpuCount > 0 ? t("settings.detectedGpu.more", { count: otherGpuCount }) : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")
+                : t("settings.detectedGpu.none")
+            }
+          >
+            {primaryGpu?.isActiveHint && (
+              <span className="text-xs px-2 py-1 rounded-md leading-none text-accent bg-accent/10">
+                {t("settings.detectedGpu.active")}
+              </span>
+            )}
+          </Row>
         </Section>
 
         <Section title={t("settings.sections.interface")}>
@@ -316,9 +380,9 @@ export function SettingsPanel({ onBack }: Props) {
               </span>
               <button
                 onClick={() =>
-                  update("concurrentJobs", Math.min(MAX_CONCURRENT, settings.concurrentJobs + 1))
+                  update("concurrentJobs", Math.min(maxConcurrent, settings.concurrentJobs + 1))
                 }
-                disabled={settings.concurrentJobs >= MAX_CONCURRENT}
+                disabled={settings.concurrentJobs >= maxConcurrent}
                 className="px-2.5 py-1.5 text-muted hover:text-fg disabled:opacity-30 transition-colors"
               >
                 <Plus className="w-4 h-4" />

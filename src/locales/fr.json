@@ -239,6 +239,12 @@
       "auto": "Auto (recommandé)",
       "software": "Forcer le logiciel (libx264)"
     },
+    "detectedGpu": {
+      "label": "GPU détecté",
+      "none": "Aucun GPU détecté",
+      "active": "Actif",
+      "more": "+{{count}} autre(s)"
+    },
     "theme": {
       "label": "Thème",
       "description": "Système suit l'apparence de votre OS",

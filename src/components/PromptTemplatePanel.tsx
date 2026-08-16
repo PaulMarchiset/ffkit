@@ -1,5 +1,6 @@
 import type { FeatureTemplate } from "@/lib/ffmpeg-args";
 import type { FileInfo } from "@/lib/types";
+import { CutSelector } from "./CutSelector";
 import { NumberPresetField } from "./NumberPresetField";
 import { TrimSelector } from "./TrimSelector";
 import { WatermarkSelector } from "./WatermarkSelector";
@@ -30,6 +31,12 @@ export function PromptTemplatePanel({
         inputFile={inputFile}
         startValue={values.start ?? ""}
         endValue={values.end ?? ""}
+        onChange={onValueChange}
+      />
+    ) : template.promptUi === "cutSegments" ? (
+      <CutSelector
+        inputFile={inputFile}
+        value={values.segments ?? ""}
         onChange={onValueChange}
       />
     ) : template.promptUi === "watermark" ? (

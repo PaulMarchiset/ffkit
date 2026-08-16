@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FeatureButtons } from "./FeatureButtons";
 import { PresetMenu } from "./PresetMenu";
 import { CommandEditor } from "./CommandEditor";
@@ -10,12 +10,13 @@ import type { FileInfo, JobInputMeta, NewPreset, Preset } from "@/lib/types";
 import { useCommandState } from "@/lib/useCommandState";
 import { usePromptTemplate } from "@/lib/usePromptTemplate";
 import {
-  applyPromptValues,
   defaultCommandTemplate,
   defaultPromptValues,
   defaultTemplateExt,
   FEATURE_TEMPLATES,
   inferContainerExt,
+  resolveTemplateCommand,
+  type CommandBuildContext,
   type FeatureTemplate,
 } from "@/lib/ffmpeg-args";
 import { basename, outputPathIssue, replaceExtension } from "@/lib/path";
@@ -55,6 +56,15 @@ export function AdvancedMode({ inputFile, outputPath, onJobStart }: Props) {
     apply: applyPresetCtx,
   } = usePresets();
 
+  // Media facts templates may need to build their command (see
+  // resolveTemplateCommand). `hasAudio` defaults to true with no file — the
+  // common case — and the rebuild effect below corrects the command once a
+  // real file is known.
+  const buildCtx: CommandBuildContext = {
+    duration: inputFile?.duration,
+    hasAudio: inputFile ? inputFile.audioCodec != null : true,
+  };
+
   function handleFeatureSelect(template: FeatureTemplate) {
     setFeatureId(template.id);
     setActiveExt(template.ext);
@@ -63,7 +73,7 @@ export function AdvancedMode({ inputFile, outputPath, onJobStart }: Props) {
       // the parameter controls then drive the command live (no Apply step).
       const values = defaultPromptValues(template);
       prompts.start(template);
-      cmd.requestApply(applyPromptValues(template.command, values));
+      cmd.requestApply(resolveTemplateCommand(template, values, buildCtx));
     } else {
       prompts.cancel();
       cmd.requestApply(template.command);
@@ -74,9 +84,21 @@ export function AdvancedMode({ inputFile, outputPath, onJobStart }: Props) {
     prompts.setValue(key, value);
     if (prompts.pending) {
       const next = { ...prompts.values, [key]: value };
-      cmd.forceApply(applyPromptValues(prompts.pending.command, next));
+      cmd.forceApply(resolveTemplateCommand(prompts.pending, next, buildCtx));
     }
   }
+
+  // A builder-based command (cut) bakes media facts into its structure, so a
+  // change of file — different audio presence or duration — must rebuild it.
+  // Hand-edited commands are left alone: the user owns them at that point.
+  useEffect(() => {
+    const tpl = prompts.pending;
+    if (!tpl?.build || cmd.isDirty) return;
+    cmd.forceApply(tpl.build(prompts.values, buildCtx));
+    // Only media facts retrigger the rebuild; value edits already rebuild via
+    // handleParamChange.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inputFile?.duration, inputFile?.audioCodec]);
 
   // Apply a saved preset: resolve its asset placeholders to on-disk paths, drop
   // the command into the editor, and leave structured (prompt) mode — it's a raw
@@ -171,6 +193,15 @@ export function AdvancedMode({ inputFile, outputPath, onJobStart }: Props) {
 
     setRunning(true);
     try {
+      // Progress tracks the OUTPUT's duration when the template can predict it
+      // (trim/cut produce less than the input); otherwise the input's. Skipped
+      // for hand-edited commands, whose prompt values may no longer match.
+      const outputSecs =
+        !cmd.isDirty && prompts.pending?.outputDurationSecs
+          ? prompts.pending.outputDurationSecs(prompts.values, buildCtx)
+          : undefined;
+      const totalSecs = outputSecs ?? inputFile.duration;
+
       // The backend substitutes {input}/{output} and tokenizes the template
       // (see ffmpeg::raw_args). The frontend only forwards the template + paths.
       const jobId = await jobsService.start({
@@ -179,9 +210,7 @@ export function AdvancedMode({ inputFile, outputPath, onJobStart }: Props) {
         mode: "raw",
         rawTemplate: cmd.command,
         totalDurationMs:
-          inputFile.duration != null
-            ? Math.round(inputFile.duration * 1000)
-            : undefined,
+          totalSecs != null ? Math.round(totalSecs * 1000) : undefined,
       });
       onJobStart(jobId, finalOutput, {
         size: inputFile.size,

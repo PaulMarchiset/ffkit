@@ -1,5 +1,24 @@
+import {
+  buildCutCommand,
+  keptDurationSecs,
+  parseCutRanges,
+} from "@/lib/cutSegments";
+import { parseTimecode } from "@/lib/format";
+
 export const CATEGORIES = ["Compress", "Convert", "Scale", "Extract", "Clean", "Edit"] as const;
 export type Category = (typeof CATEGORIES)[number];
+
+/**
+ * Media facts a template may need to build its command — passed alongside the
+ * prompt values wherever a command is resolved (see {@link resolveTemplateCommand}).
+ */
+export interface CommandBuildContext {
+  /** Input duration in seconds, when the file has been probed. */
+  duration?: number;
+  /** Whether the input has an audio stream (true when unknown — safe default
+   *  for the common case; the command is rebuilt once a real file is known). */
+  hasAudio: boolean;
+}
 
 /** A single user-supplied parameter substituted into a template command. */
 export interface PromptField {
@@ -38,9 +57,29 @@ export interface FeatureTemplate {
    * exactly a `start` and an `end` prompt holding "HH:MM:SS" timecodes.
    * "watermark" renders the image picker + position grid (expects a `watermark`
    * prompt holding the overlay image path and a `position` prompt holding the
-   * overlay x:y expression).
+   * overlay x:y expression). "cutSegments" renders the multi-range cut timeline
+   * (expects a `segments` prompt holding serialized removed ranges — see
+   * cutSegments.ts).
    */
-  promptUi?: "fields" | "timeRange" | "watermark";
+  promptUi?: "fields" | "timeRange" | "watermark" | "cutSegments";
+  /**
+   * Builds the command when its *structure* depends on the parameter values
+   * (e.g. one filter chain per cut segment) — something placeholder
+   * substitution can't express. Takes precedence over `command` in
+   * {@link resolveTemplateCommand}; `command` stays as the representative
+   * default so template-agnostic consumers keep working.
+   */
+  build?: (values: Record<string, string>, ctx: CommandBuildContext) => string;
+  /**
+   * The *output* duration this command produces, in seconds — when it differs
+   * from the input's (trim, cut). Feeds the job's totalDurationMs so the
+   * progress bar tracks the encode instead of stalling short of 100%.
+   * Undefined means "can't tell" and callers fall back to the input duration.
+   */
+  outputDurationSecs?: (
+    values: Record<string, string>,
+    ctx: CommandBuildContext,
+  ) => number | undefined;
   /**
    * Prompt keys whose values are file paths to *bundle* when saved as a custom
    * preset (e.g. the watermark image). The backend copies these into the preset's
@@ -50,6 +89,9 @@ export interface FeatureTemplate {
 }
 
 export const DEFAULT_TEMPLATE_ID = "compress-h264";
+
+/** Seed cut for the "Remove parts" template — one 10 s cut, like Trim's seeds. */
+const DEFAULT_CUT_SEGMENTS = "00:00:10-00:00:20";
 
 export const FEATURE_TEMPLATES: FeatureTemplate[] = [
   {
@@ -159,6 +201,28 @@ export const FEATURE_TEMPLATES: FeatureTemplate[] = [
       { key: "start", label: "Start", placeholder: "00:00:10" },
       { key: "end", label: "End", placeholder: "00:01:00" },
     ],
+    outputDurationSecs: (values) => {
+      const start = parseTimecode(values.start ?? "");
+      const end = parseTimecode(values.end ?? "");
+      return start != null && end != null && end > start ? end - start : undefined;
+    },
+  },
+  {
+    // Inverse of Trim: remove one or more ranges and splice the rest, in a
+    // single filter_complex pass. Re-encodes for frame-accurate cuts (a -c
+    // copy splice would snap to keyframes); see cutSegments.ts for the graph.
+    id: "cut",
+    label: "Remove parts",
+    category: "Edit",
+    command: buildCutCommand(parseCutRanges(DEFAULT_CUT_SEGMENTS), { hasAudio: true }),
+    ext: "mp4",
+    promptUi: "cutSegments",
+    prompts: [{ key: "segments", label: "Cuts", placeholder: DEFAULT_CUT_SEGMENTS }],
+    build: (values, ctx) => buildCutCommand(parseCutRanges(values.segments ?? ""), ctx),
+    outputDurationSecs: (values, ctx) =>
+      ctx.duration != null
+        ? keptDurationSecs(parseCutRanges(values.segments ?? ""), ctx.duration)
+        : undefined,
   },
   {
     id: "framerate",
@@ -248,6 +312,21 @@ export function applyPromptValues(
     result = result.split(`{${key}}`).join(val);
   }
   return result;
+}
+
+/**
+ * The one way to turn a template + prompt values into a command: the
+ * template's own `build` when it has one, plain placeholder substitution
+ * otherwise. Call sites should never pick between the two themselves.
+ */
+export function resolveTemplateCommand(
+  template: FeatureTemplate,
+  values: Record<string, string>,
+  ctx: CommandBuildContext,
+): string {
+  return template.build
+    ? template.build(values, ctx)
+    : applyPromptValues(template.command, values);
 }
 
 // Muxer / codec → output container extension. Keeps the output file name in

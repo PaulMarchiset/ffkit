@@ -3,14 +3,18 @@
 FFkit ships as a single installer that contains:
 
 ## 1. The FFkit app
-The Electron-based desktop UI. Source: this repository. License: [see LICENSE](../LICENSE).
+The Tauri-based desktop UI (Rust backend, React frontend). Source: this
+repository. License: [see LICENSE](../LICENSE).
 
-## 2. FFmpeg 8.1 (sidecar)
+## 2. FFmpeg (sidecar)
 A copy of FFmpeg is bundled inside the app package and invoked as a child
 process. It is **not** installed system-wide, never added to your PATH, and
 is removed when you uninstall FFkit.
 
-- **Version:** 8.1
+- **Version:** whatever was current on gyan.dev / evermeet.cx / BtbN at
+  build time — CI tracks each source's latest stable release rather than a
+  pinned version (see [release.yml](../.github/workflows/release.yml)). The
+  exact version bundled in your copy is shown in Settings.
 - **Build:** GPL (libx264, libx265, libvpx, libopus, libmp3lame, libvorbis enabled)
 - **Source builds:**
   - macOS (arm64 + x64): https://www.osxexperts.net/ or https://evermeet.cx/ffmpeg/

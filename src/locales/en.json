@@ -12,6 +12,7 @@
     "title": "Update available",
     "subtitle": "v{{version}} is live now, play it!",
     "install": "Install now",
+    "installing": "Installing",
     "later": "Later"
   },
   "estimate": {
@@ -113,6 +114,7 @@
     "strip-audio": "Strip audio",
     "strip-video": "Strip video",
     "trim": "Trim",
+    "cut": "Remove parts",
     "framerate": "Framerate",
     "gif": "GIF",
     "watermark": "Watermark",
@@ -170,12 +172,19 @@
       "noVideo": "no video",
       "watermark": "Watermark",
       "trim": "Trim",
+      "cut": "Remove parts",
       "metadata": "Clean metadata"
     }
   },
   "trim": {
     "selection": "Selection",
     "readingAudio": "Reading audio…"
+  },
+  "cut": {
+    "segments": "Parts to remove",
+    "keeps": "keeps {{duration}}",
+    "add": "Add a cut",
+    "remove": "Remove this cut"
   },
   "job": {
     "done": "Done.",
@@ -212,6 +221,7 @@
       "jobs": "Jobs",
       "updates": "Updates"
     },
+    "recommended": "Recommended",
     "outputFolder": {
       "label": "Default output folder",
       "description": "Where compressed files are saved",
@@ -236,8 +246,23 @@
     "hardwareAccel": {
       "label": "Hardware acceleration",
       "description": "Use the GPU when available",
-      "auto": "Auto (recommended)",
-      "software": "Force software (libx264)"
+      "auto": "Automatic",
+      "software": "Software",
+      "autoDescription": "Picks the fastest available encoder",
+      "autoResolved": "Fastest available encoder — currently {{vendor}}",
+      "autoSoftware": "No GPU encoder available — falls back to the CPU",
+      "softwareDescription": "CPU only — slowest, most compatible",
+      "encoderGpu": "GPU encoding on {{vendor}}",
+      "encoderFullPipeline": "Full GPU pipeline on {{vendor}}",
+      "encoderUnprobed": "Detected but not verified — may fall back to the CPU"
+    },
+    "detectedGpu": {
+      "label": "Detected GPU",
+      "none": "No GPU detected",
+      "active": "Active",
+      "vramGb": "{{size}} GB of VRAM",
+      "vramMb": "{{size}} MB of VRAM",
+      "integrated": "integrated"
     },
     "theme": {
       "label": "Theme",
@@ -249,7 +274,10 @@
     "language": {
       "label": "Language",
       "description": "Language used across the app",
-      "system": "System"
+      "system": "System",
+      "systemDescription": "Follows your operating system",
+      "enDescription": "FFkit in English",
+      "frDescription": "FFkit en français"
     },
     "animateGreeting": {
       "label": "Animate greeting",
@@ -269,9 +297,11 @@
     },
     "updateChannel": {
       "label": "Update channel",
-      "description": "Stable is recommended for most users",
+      "description": "How new versions reach you",
       "stable": "Stable",
-      "beta": "Beta"
+      "beta": "Beta",
+      "stableDescription": "Tested releases only",
+      "betaDescription": "Early builds — new features first, rougher edges"
     },
     "updates": {
       "label": "Application updates",

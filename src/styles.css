@@ -15,6 +15,11 @@
   --color-fg: #C0BFB5;
   --color-surface-2: #141412;
 
+  /* Accent capsule ("Recommended") — its own pair rather than accent/10, so the
+     chip keeps the exact mockup green in both themes. Light flips fg/bg. */
+  --color-badge-fg: #a1c184;
+  --color-badge-bg: #2c3d1c;
+
   /* P4: alpha-on-dark borders — exact alphas previously inlined as
      border-white/N. Utility names follow shadcn convention
      (border-border-soft, etc). bg-white/N kept untouched. */
@@ -60,6 +65,9 @@
   --color-bg: #f1f0ec;
   --color-fg: #232320;
 
+  --color-badge-fg: #2c3d1c;
+  --color-badge-bg: #d3e2bd;
+
   --color-border-subtle: rgb(0 0 0 / 5%);
   --color-border-soft:   rgb(0 0 0 / 7%);
   --color-border:        rgb(0 0 0 / 10%);
@@ -85,11 +93,14 @@
 }
 
 /* Bundled fonts live in public/assets/fonts/ — they ship inside the Tauri build.
-   local(...) lets us prefer a system-installed copy if present. */
+   Deliberately NO local(...) sources: a system-installed copy of these
+   families can be a different cut of the typeface (PP Mori's newer releases
+   redrew the accents much flatter — they rasterize as a stretched bar on
+   low-DPI screens), and the bundle is on disk anyway, so preferring a local
+   copy saves nothing and makes rendering machine-dependent. */
 @font-face {
   font-family: "Geist Mono";
-  src: local("Geist Mono"),
-       url("/assets/fonts/GeistMono-VariableFont_wght.ttf") format("truetype");
+  src: url("/assets/fonts/GeistMono-VariableFont_wght.ttf") format("truetype");
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
@@ -97,7 +108,7 @@
 
 @font-face {
   font-family: "Sirba";
-  src: local("Sirba"), url("/assets/fonts/Sirba-Regular.ttf") format("truetype");
+  src: url("/assets/fonts/Sirba-Regular.ttf") format("truetype");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
@@ -105,48 +116,42 @@
 
 @font-face {
   font-family: "PP Mori";
-  src: local("PP Mori Extralight"), local("PPMori-Extralight"),
-       url("/assets/fonts/PPMori-Extralight.otf") format("opentype");
+  src: url("/assets/fonts/PPMori-Extralight.otf") format("opentype");
   font-weight: 200;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: "PP Mori";
-  src: local("PP Mori Extralight Italic"), local("PPMori-ExtralightItalic"),
-       url("/assets/fonts/PPMori-ExtralightItalic.otf") format("opentype");
+  src: url("/assets/fonts/PPMori-ExtralightItalic.otf") format("opentype");
   font-weight: 200;
   font-style: italic;
   font-display: swap;
 }
 @font-face {
   font-family: "PP Mori";
-  src: local("PP Mori"), local("PPMori-Regular"),
-       url("/assets/fonts/PPMori-Regular.otf") format("opentype");
+  src: url("/assets/fonts/PPMori-Regular.otf") format("opentype");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: "PP Mori";
-  src: local("PP Mori Italic"), local("PPMori-RegularItalic"),
-       url("/assets/fonts/PPMori-RegularItalic.otf") format("opentype");
+  src: url("/assets/fonts/PPMori-RegularItalic.otf") format("opentype");
   font-weight: 400;
   font-style: italic;
   font-display: swap;
 }
 @font-face {
   font-family: "PP Mori";
-  src: local("PP Mori SemiBold"), local("PPMori-SemiBold"),
-       url("/assets/fonts/PPMori-SemiBold.otf") format("opentype");
+  src: url("/assets/fonts/PPMori-SemiBold.otf") format("opentype");
   font-weight: 600;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: "PP Mori";
-  src: local("PP Mori SemiBold Italic"), local("PPMori-SemiBoldItalic"),
-       url("/assets/fonts/PPMori-SemiBoldItalic.otf") format("opentype");
+  src: url("/assets/fonts/PPMori-SemiBoldItalic.otf") format("opentype");
   font-weight: 600;
   font-style: italic;
   font-display: swap;
@@ -162,6 +167,17 @@
 }
 .animate-star {
   animation: star-twinkle 2.8s ease-in-out infinite;
+}
+
+/* Staggered pulse for the update banner's "Installing" dots — each dot carries
+   its own animation-delay inline so the trio reads as a left-to-right wave
+   instead of blinking in unison. */
+@keyframes dot-pulse {
+  0%, 60%, 100% { opacity: 0.25; transform: translateY(0); }
+  30%           { opacity: 1;    transform: translateY(-2px); }
+}
+.animate-dot {
+  animation: dot-pulse 1.2s ease-in-out infinite;
 }
 
 @layer base {

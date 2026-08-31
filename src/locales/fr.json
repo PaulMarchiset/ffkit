@@ -12,6 +12,7 @@
     "title": "Mise à jour disponible",
     "subtitle": "la v{{version}} est dispo, foncez !",
     "install": "Installer maintenant",
+    "installing": "Installation",
     "later": "Plus tard"
   },
   "estimate": {
@@ -113,6 +114,7 @@
     "strip-audio": "Retirer l'audio",
     "strip-video": "Retirer la vidéo",
     "trim": "Couper",
+    "cut": "Supprimer des passages",
     "framerate": "FPS",
     "gif": "GIF",
     "watermark": "Filigrane",
@@ -170,12 +172,19 @@
       "noVideo": "sans vidéo",
       "watermark": "Filigrane",
       "trim": "Découpe",
+      "cut": "Passages supprimés",
       "metadata": "Métadonnées nettoyées"
     }
   },
   "trim": {
     "selection": "Sélection",
     "readingAudio": "Lecture de l'audio…"
+  },
+  "cut": {
+    "segments": "Passages à supprimer",
+    "keeps": "conserve {{duration}}",
+    "add": "Ajouter une coupe",
+    "remove": "Retirer cette coupe"
   },
   "job": {
     "done": "Terminé.",
@@ -212,6 +221,7 @@
       "jobs": "Tâches",
       "updates": "Mises à jour"
     },
+    "recommended": "Recommandé",
     "outputFolder": {
       "label": "Dossier de sortie par défaut",
       "description": "Où les fichiers convertis sont enregistrés",
@@ -236,8 +246,23 @@
     "hardwareAccel": {
       "label": "Accélération matérielle",
       "description": "Utiliser le GPU si disponible",
-      "auto": "Auto (recommandé)",
-      "software": "Forcer le logiciel (libx264)"
+      "auto": "Automatique",
+      "software": "Logiciel",
+      "autoDescription": "Choisit l’encodeur le plus rapide disponible",
+      "autoResolved": "Encodeur le plus rapide — actuellement {{vendor}}",
+      "autoSoftware": "Aucun encodeur GPU disponible — repli sur le processeur",
+      "softwareDescription": "Processeur seul — le plus lent, le plus compatible",
+      "encoderGpu": "Encodage GPU sur {{vendor}}",
+      "encoderFullPipeline": "Pipeline GPU complet sur {{vendor}}",
+      "encoderUnprobed": "Détecté mais non vérifié — repli possible sur le processeur"
+    },
+    "detectedGpu": {
+      "label": "GPU détecté",
+      "none": "Aucun GPU détecté",
+      "active": "Actif",
+      "vramGb": "{{size}} Go de VRAM",
+      "vramMb": "{{size}} Mo de VRAM",
+      "integrated": "intégré"
     },
     "theme": {
       "label": "Thème",
@@ -249,7 +274,10 @@
     "language": {
       "label": "Langue",
       "description": "Langue utilisée dans l'application",
-      "system": "Système"
+      "system": "Système",
+      "systemDescription": "Suit la langue de votre système",
+      "enDescription": "FFkit in English",
+      "frDescription": "FFkit en français"
     },
     "animateGreeting": {
       "label": "Animer le message d'accueil",
@@ -269,9 +297,11 @@
     },
     "updateChannel": {
       "label": "Canal de mise à jour",
-      "description": "Stable est recommandé pour la plupart des utilisateurs",
+      "description": "Comment vous recevez les nouvelles versions",
       "stable": "Stable",
-      "beta": "Bêta"
+      "beta": "Bêta",
+      "stableDescription": "Uniquement les versions testées",
+      "betaDescription": "Versions anticipées — les nouveautés d’abord, plus de bugs"
     },
     "updates": {
       "label": "Mises à jour de l'application",

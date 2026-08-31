@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Bookmark, Check, ChevronDown, ChevronUp, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Bookmark, Check, ChevronDown, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/cn";
 import { summarizePreset } from "@/lib/presetSummary";
@@ -19,6 +19,11 @@ interface Props {
   onSave: (name: string) => void | Promise<void>;
   /** Disable "Save current settings" (e.g. no command yet). */
   canSave: boolean;
+  /** Which trigger edge the panel lines up with. Defaults to the right edge. */
+  align?: "start" | "end";
+  /** Extra trigger classes — merged last, so a caller can override the height
+   *  to line the button up with the row it sits in. */
+  className?: string;
 }
 
 interface Coords {
@@ -28,10 +33,20 @@ interface Coords {
   bottom?: number;
 }
 
-/** Dropdown of saved presets next to the category tabs: apply, inline rename,
+/** Dropdown of saved presets in the command action bar: apply, inline rename,
  *  delete, update, and save-current. Rendered in a portal so it can't be clipped
  *  by the Advanced panel and stays scrollable when there are many presets. */
-export function PresetMenu({ presets, activeId, onApply, onRename, onDelete, onSave, canSave }: Props) {
+export function PresetMenu({
+  presets,
+  activeId,
+  onApply,
+  onRename,
+  onDelete,
+  onSave,
+  canSave,
+  align = "end",
+  className,
+}: Props) {
   const { t } = useTranslation();
   const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -48,6 +63,7 @@ export function PresetMenu({ presets, activeId, onApply, onRename, onDelete, onS
     noVideo: t("preset.summary.noVideo"),
     watermark: t("preset.summary.watermark"),
     trim: t("preset.summary.trim"),
+    cut: t("preset.summary.cut"),
     metadata: t("preset.summary.metadata"),
   };
 
@@ -62,7 +78,14 @@ export function PresetMenu({ presets, activeId, onApply, onRename, onDelete, onS
     if (!el) return;
     const r = el.getBoundingClientRect();
     const margin = 8;
-    const left = Math.max(margin, r.right - PANEL_WIDTH);
+    // Line the panel up with the trigger edge it hangs from, then keep it in
+    // the viewport — a start-aligned trigger sitting near the right edge (or a
+    // end-aligned one in a narrow window) would otherwise overflow.
+    const anchored = align === "start" ? r.left : r.right - PANEL_WIDTH;
+    const left = Math.min(
+      Math.max(margin, anchored),
+      Math.max(margin, window.innerWidth - PANEL_WIDTH - margin),
+    );
     const below = window.innerHeight - r.bottom - margin;
     const above = r.top - margin;
     // Flip upward when there isn't much room below and there's more room above.
@@ -119,15 +142,16 @@ export function PresetMenu({ presets, activeId, onApply, onRename, onDelete, onS
       <button
         onClick={() => setOpen((o) => !o)}
         className={cn(
-          "inline-flex items-center gap-2 h-8 px-3.5 rounded-[9px] text-sm font-medium border transition-colors",
-          open || activePreset
-            ? "bg-surface-2 text-fg border-transparent"
-            : "text-muted border-border-soft hover:text-fg hover:border-border-hover",
+          "inline-flex items-center gap-2 h-8 pl-3 pr-2.5 rounded-lg border border-border-soft text-sm font-medium transition-colors hover:bg-elevate-2 hover:text-fg",
+          open || activePreset ? "bg-elevate-2 text-fg" : "text-muted",
+          className,
         )}
       >
-        <Bookmark className="w-3.5 h-3.5 text-accent" />
+        <Bookmark className="w-3.5 h-3.5" />
         <span className="max-w-40 truncate">{activePreset?.name ?? t("preset.menu")}</span>
-        {open ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+        <ChevronDown
+          className={cn("w-4 h-4 text-muted transition-transform", open && "rotate-180")}
+        />
       </button>
 
       {open &&
@@ -143,26 +167,22 @@ export function PresetMenu({ presets, activeId, onApply, onRename, onDelete, onS
               width: PANEL_WIDTH,
               maxHeight: coords.maxH,
             }}
-            className="z-50 flex flex-col rounded-xl border border-border-soft bg-surface shadow-xl overflow-hidden"
+            className="z-50 flex flex-col overflow-hidden rounded-xl bg-surface p-1.5 shadow-lg shadow-black/40"
           >
             {presets.length > 0 && (
               <>
-                <div className="flex-shrink-0 px-3 pt-3 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted">
-                  {t("preset.yourPresets")}
-                </div>
-                <ul className="min-h-0 flex-1 overflow-y-auto pt-1">
+                <ul className="min-h-0 flex-1 overflow-y-auto">
                   {presets.map((p) => {
                     const isActive = activeId === p.id;
                     const renaming = renamingId === p.id;
                     return (
                       <li
                         key={p.id}
-                        className="group/row flex items-center gap-2 px-2.5 py-1.5 hover:bg-white/5"
+                        className={cn(
+                          "group/row flex items-center gap-2 rounded-lg px-3 py-2.5 transition-colors",
+                          isActive ? "bg-elevate-3" : "hover:bg-elevate-1",
+                        )}
                       >
-                        <div className="w-4 flex-shrink-0">
-                          {isActive && <Check className="w-4 h-4 text-accent" />}
-                        </div>
-
                         {renaming ? (
                           <input
                             autoFocus
@@ -183,8 +203,8 @@ export function PresetMenu({ presets, activeId, onApply, onRename, onDelete, onS
                             }}
                             className="flex-1 min-w-0 text-left"
                           >
-                            <span className="block truncate text-sm text-fg">{p.name}</span>
-                            <span className="block truncate text-xs text-muted">
+                            <span className="block truncate text-base text-fg">{p.name}</span>
+                            <span className="mt-1 block truncate text-sm text-muted">
                               {summarizePreset(p, summaryLabels)}
                             </span>
                           </button>
@@ -219,11 +239,11 @@ export function PresetMenu({ presets, activeId, onApply, onRename, onDelete, onS
                     );
                   })}
                 </ul>
-                <div className="flex-shrink-0 border-t border-border-soft" />
+                <div className="mx-2 my-1 flex-shrink-0 border-t border-border-subtle" />
               </>
             )}
 
-            <div className="flex-shrink-0 p-1">
+            <div className="flex-shrink-0">
               {saving ? (
                 <div className="flex items-center gap-2 px-2 py-1">
                   <input
@@ -246,7 +266,7 @@ export function PresetMenu({ presets, activeId, onApply, onRename, onDelete, onS
                 <button
                   onClick={() => setSaving(true)}
                   disabled={!canSave}
-                  className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-accent hover:bg-surface-2 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                  className="w-full flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm text-accent hover:bg-elevate-1 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                 >
                   <Plus className="w-4 h-4" />
                   {t("preset.saveCurrent")}
@@ -276,7 +296,7 @@ function IconButton({ title, onClick, disabled, danger, children }: IconButtonPr
       title={title}
       aria-label={title}
       className={cn(
-        "p-1 rounded text-muted transition-colors hover:bg-bg disabled:opacity-40 disabled:cursor-not-allowed",
+        "p-1 rounded text-muted transition-colors hover:bg-elevate-3 disabled:opacity-40 disabled:cursor-not-allowed",
         danger ? "hover:text-red-400" : "hover:text-fg",
       )}
     >

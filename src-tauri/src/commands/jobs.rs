@@ -1,5 +1,6 @@
 use crate::ffmpeg::encoders::EncoderList;
 use crate::ffmpeg::events::emit_done;
+use crate::ffmpeg::family::{self, EncoderFamily};
 use crate::ffmpeg::presets::preset_args;
 use crate::ffmpeg::raw_args::build_raw_args;
 use crate::ffmpeg::reader::run_job_reader;
@@ -183,7 +184,15 @@ fn spawn_job_task(
     });
 }
 
-pub(crate) async fn resolve_encoder(state: &tauri::State<'_, AppState>) -> String {
+/// The ffmpeg encoder chosen for a job, plus whether a verified hardware
+/// decode pipeline pairs with it (see `HwEncoder::decode_hwaccel`).
+#[derive(Clone, Debug)]
+pub(crate) struct ResolvedEncoder {
+    pub name: String,
+    pub decode_hwaccel: Option<String>,
+}
+
+pub(crate) async fn resolve_encoder(state: &tauri::State<'_, AppState>) -> ResolvedEncoder {
     resolve_encoder_from(&state.settings, &state.encoder_list).await
 }
 
@@ -192,23 +201,34 @@ pub(crate) async fn resolve_encoder(state: &tauri::State<'_, AppState>) -> Strin
 pub(crate) async fn resolve_encoder_from(
     settings: &Mutex<Settings>,
     encoder_list: &Mutex<Option<EncoderList>>,
-) -> String {
+) -> ResolvedEncoder {
     const SOFTWARE: &str = "libx264";
+    let software = || ResolvedEncoder { name: SOFTWARE.to_string(), decode_hwaccel: None };
+
     let settings = settings.lock().await;
     if settings.hardware_accel == "software" {
-        return SOFTWARE.to_string();
+        return software();
     }
     let list = encoder_list.lock().await;
-    let Some(ref l) = *list else { return SOFTWARE.to_string(); };
+    let Some(ref l) = *list else { return software(); };
+
+    let pick = |name: &str| {
+        l.available
+            .iter()
+            .find(|e| e.name == name)
+            .map(|hw| ResolvedEncoder { name: hw.name.clone(), decode_hwaccel: hw.decode_hwaccel.clone() })
+    };
 
     if settings.hardware_accel == "auto" {
         if let Some(best) = &l.best_h264 {
-            return best.clone();
+            if let Some(resolved) = pick(best) {
+                return resolved;
+            }
         }
-    } else if l.available.iter().any(|e| e.name == settings.hardware_accel) {
-        return settings.hardware_accel.clone();
+    } else if let Some(resolved) = pick(&settings.hardware_accel) {
+        return resolved;
     }
-    SOFTWARE.to_string()
+    software()
 }
 
 async fn register_queued(jobs: &JobsMap, job_id: &str, spec: &JobSpec) {
@@ -269,7 +289,7 @@ async fn fail_job(app: &AppHandle, jobs: &JobsMap, job_id: &str, output_path: &s
     emit_done(app, job_id, false, false, output_path, &Some(error));
 }
 
-fn build_args(spec: &JobSpec, encoder: &str) -> Result<Vec<String>, String> {
+fn build_args(spec: &JobSpec, encoder: &ResolvedEncoder) -> Result<Vec<String>, String> {
     let mut args = vec![
         "-y".to_string(),
         "-progress".to_string(),
@@ -279,13 +299,18 @@ fn build_args(spec: &JobSpec, encoder: &str) -> Result<Vec<String>, String> {
     match spec.mode {
         JobMode::Preset => {
             // VAAPI opens its render device before -i and uploads frames via a
-            // filter; other encoders no-op these (see ffmpeg::presets).
-            args.extend(crate::ffmpeg::presets::pre_input_args(encoder));
+            // filter; NVENC/QSV/AMF/VideoToolbox no-op the pre_input side. When
+            // `decode_hwaccel` was confirmed for this encoder (see
+            // encoders::detect_hw_encoders), -hwaccel/-hwaccel_output_format
+            // also go here, before -i, for a fully GPU-resident pipeline.
+            let family = EncoderFamily::from_encoder_name(&encoder.name);
+            let pipeline = family::input_pipeline(family, encoder.decode_hwaccel.is_some());
+            args.extend(pipeline.pre_input);
             args.push("-i".to_string());
             args.push(spec.input_path.clone());
-            args.extend(crate::ffmpeg::presets::hw_upload_filter(encoder));
+            args.extend(pipeline.filter);
             let quality = spec.quality.as_deref().unwrap_or("medium");
-            args.extend(preset_args(quality, encoder));
+            args.extend(preset_args(quality, &encoder.name));
             args.push(spec.output_path.clone());
         }
         JobMode::Raw => {

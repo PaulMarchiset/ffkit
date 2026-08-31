@@ -14,6 +14,7 @@ interface Labels {
   noVideo: string;
   watermark: string;
   trim: string;
+  cut: string;
   metadata: string;
 }
 
@@ -38,6 +39,12 @@ export function summarizePreset(
       return params.start && params.end
         ? `${labels.trim} ${params.start}–${params.end}`
         : labels.trim;
+    case "cut": {
+      const count = (params.segments ?? "")
+        .split(",")
+        .filter((s) => s.trim() !== "").length;
+      return count > 0 ? `${labels.cut} × ${count}` : labels.cut;
+    }
     case "remove-metadata":
       return labels.metadata;
   }

@@ -4,6 +4,27 @@ import { useUpdater } from "@/lib/updaterContext";
 import { UpdateBrushArt } from "./icons/UpdateBrushArt";
 
 /**
+ * The three dots trailing "Installing", pulsing as a left-to-right wave (see
+ * `.animate-dot` in styles.css). Decorative, so hidden from screen readers —
+ * the percentage next to it already reports progress.
+ */
+function InstallingDots() {
+  return (
+    <span aria-hidden className="ml-0.5 inline-flex">
+      {[0, 1, 2].map((index) => (
+        <span
+          key={index}
+          className="inline-block animate-dot"
+          style={{ animationDelay: `${index * 0.16}s` }}
+        >
+          .
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/**
  * Slim, dismissible toast surfacing a pending update. Appears automatically
  * after the startup check finds one (see {@link UpdaterProvider}); install is a
  * single click. Install runs in `quiet` mode (no native installer window), so
@@ -56,13 +77,20 @@ export function UpdateBanner() {
       )}
 
       {installing && (
-        <div className="pt-1">
-          <p className="text-sm text-fg">
-            {t("settings.updates.installing", {
-              percent: Math.round(state.progress * 100),
-            })}
-          </p>
-          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+        // min-h keeps the popup from collapsing to a thin strip mid-install: the
+        // box stays close to the height it had while the update was on offer.
+        <div className="flex min-h-[132px] flex-col justify-center gap-4 py-2">
+          <div className="flex items-baseline justify-between gap-3">
+            <p className="text-lg leading-tight text-fg">
+              {t("update.installing")}
+              <InstallingDots />
+            </p>
+            {/* tabular-nums stops the counter from jittering as digits change. */}
+            <p className="text-lg leading-tight tabular-nums text-accent">
+              {Math.round(state.progress * 100)}%
+            </p>
+          </div>
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
             <div
               className="h-full rounded-full bg-accent transition-[width] duration-150"
               style={{ width: `${Math.round(state.progress * 100)}%` }}

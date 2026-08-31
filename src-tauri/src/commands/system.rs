@@ -2,11 +2,13 @@ use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_shell::ShellExt;
 
 /// Reduce ffmpeg's full version token to something short and readable:
-///   "8.1.2-essentials_build-www.gyan.dev"                  → "8.1.2"
-///   "2026-05-18-git-b4d11dffbf-essentials_build-www.gyan.dev" → "2026-05-18-git-b4d11dffbf"
-/// A clean semantic-version prefix wins for release builds; otherwise (git
-/// snapshot builds, which have no dotted version) we just strip the trailing
-/// distributor / build-flavor tags, keeping the informative date+hash.
+///   "8.1.2-essentials_build-www.gyan.dev"                     → "8.1.2"
+///   "2026-05-18-git-b4d11dffbf-essentials_build-www.gyan.dev" → "git 2026-05-18"
+/// A clean semantic-version prefix wins for release builds. Git snapshot
+/// builds have no dotted version — for those, keep the informative snapshot
+/// date and label it "git", dropping the commit hash and distributor /
+/// build-flavor tags: the UI shows this to a human ("FFmpeg git 2026-05-18"),
+/// and the hash is noise there.
 fn short_version(raw: &str) -> String {
     let semver: String = raw
         .chars()
@@ -24,10 +26,24 @@ fn short_version(raw: &str) -> String {
         "-shared",
         "-www.",
     ];
-    match TAGS.iter().filter_map(|t| raw.find(t)).min() {
-        Some(idx) => raw[..idx].to_string(),
-        None => raw.to_string(),
+    let stripped = match TAGS.iter().filter_map(|t| raw.find(t)).min() {
+        Some(idx) => &raw[..idx],
+        None => raw,
+    };
+
+    // Snapshot form "YYYY-MM-DD-git-<hash>" → "git YYYY-MM-DD".
+    if let Some((date, rest)) = stripped.split_at_checked(10) {
+        if rest.starts_with("-git")
+            && date.len() == 10
+            && date.chars().enumerate().all(|(i, c)| {
+                if i == 4 || i == 7 { c == '-' } else { c.is_ascii_digit() }
+            })
+        {
+            return format!("git {date}");
+        }
     }
+
+    stripped.to_string()
 }
 
 /// Version of the bundled ffmpeg sidecar, parsed from `ffmpeg -version`'s first
@@ -64,15 +80,21 @@ mod tests {
     }
 
     #[test]
-    fn strips_build_tags_from_git_snapshot_builds() {
+    fn git_snapshot_builds_read_as_git_plus_date() {
         assert_eq!(
             short_version("2026-05-18-git-b4d11dffbf-essentials_build-www.gyan.dev"),
-            "2026-05-18-git-b4d11dffbf",
+            "git 2026-05-18",
         );
         assert_eq!(
             short_version("2026-05-06-git-f2e5eff3ff-full_build-www.gyan.dev"),
-            "2026-05-06-git-f2e5eff3ff",
+            "git 2026-05-06",
         );
+    }
+
+    #[test]
+    fn unrecognized_forms_only_lose_their_build_tags() {
+        assert_eq!(short_version("N-113049-gf2e5eff3ff-static"), "N-113049-gf2e5eff3ff");
+        assert_eq!(short_version("weird-version"), "weird-version");
     }
 }
 

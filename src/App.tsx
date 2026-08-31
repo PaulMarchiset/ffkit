@@ -14,98 +14,49 @@ import { filesService } from "@/lib/services/filesService";
 import { JobsProvider, useJobsList } from "@/lib/jobsContext";
 import { PresetsProvider } from "@/lib/presetsContext";
 import { useAppBootstrap } from "@/lib/useAppBootstrap";
+import { useAppNavigation } from "@/lib/useAppNavigation";
 import { SettingsProvider } from "@/lib/settingsContext";
 import { UpdaterProvider } from "@/lib/updaterContext";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/cn";
 import { isMacOS } from "@/lib/platform";
-import type { BatchItem, JobInputMeta } from "@/lib/types";
 
 type View = "main" | "settings";
 
 function AppShell() {
   const [view, setView] = useState<View>("main");
-  const [activeJob, setActiveJob] = useState<{
-    id: string;
-    outputPath: string;
-    input?: JobInputMeta;
-  } | null>(null);
-  // The active batch persists while its jobs run; `showBatch` toggles whether
-  // its progress screen is on-screen — so "Run in background" hides the view but
-  // keeps the batch reopenable from the dock.
-  const [activeBatch, setActiveBatch] = useState<BatchItem[] | null>(null);
-  const [showBatch, setShowBatch] = useState(false);
-  const [showProgress, setShowProgress] = useState(false);
   // The (persistent) converter is asked to clear its selected media — keeping
   // quality/advanced settings — through this handle. See "Convert another".
   const simpleModeRef = useRef<SimpleModeHandle>(null);
+  // Screen state machine + batch lifecycle live in the hook (and are unit-
+  // tested there); the shell only wires them to layout and SimpleMode's reset.
+  const {
+    screen,
+    activeBatch,
+    showJobProgress,
+    showBatchProgress,
+    handleDockSelect,
+    returnToConverter,
+    returnKeepingClips,
+    closeBatch,
+    closeBatchKeepingClips,
+  } = useAppNavigation(() => simpleModeRef.current?.reset());
   const { encoders, encoderLoading } = useAppBootstrap();
   const { jobs: allJobs, dismiss: dismissJob } = useJobsList();
   const { t } = useTranslation();
 
-  // Open the progress view for a job — whether it was just started (SimpleMode,
-  // which forwards input metadata for the result card) or picked from the dock
-  // (JobsDock, where that metadata isn't available).
-  function showJobProgress(jobId: string, outputPath: string, input?: JobInputMeta) {
-    setActiveJob({ id: jobId, outputPath, input });
-    setShowProgress(true);
-  }
-
-  // Open the batch progress screen for a freshly-started preset batch.
-  function showBatchProgress(items: BatchItem[]) {
-    setActiveBatch(items);
-    setShowBatch(true);
-  }
-
-  // Dock click: reopen the batch screen if the picked job belongs to the active
-  // batch, otherwise open the single-job progress view.
-  function handleDockSelect(jobId: string, outputPath: string) {
-    if (activeBatch?.some((b) => b.jobId === jobId)) {
-      setShowBatch(true);
-    } else {
-      showJobProgress(jobId, outputPath);
-    }
-  }
-
-  // "Run in background" for a batch: hide its screen but keep the batch alive so
-  // the dock can reopen it; free the drop space for a new file.
-  function backgroundBatch() {
-    setShowBatch(false);
-    simpleModeRef.current?.reset();
-  }
-
-  // Return to the converter with a fresh drop zone — clears the selected media
-  // (quality/advanced settings are preserved). Shared by "Run in background"
-  // (job keeps running, tracked in the dock) and "Convert another" (finished
-  // job), so leaving the progress view always frees the drop space for a new file.
-  function returnToConverter() {
-    setShowProgress(false);
-    setActiveBatch(null);
-    setShowBatch(false);
-    simpleModeRef.current?.reset();
-  }
-
-  // Leave the progress/batch view but KEEP the selected clips — offered on a
-  // failed or cancelled run so the command/settings can be fixed and re-run on
-  // the same media (unlike "Convert another", which clears the drop zone).
-  function returnKeepingClips() {
-    setShowProgress(false);
-    setActiveBatch(null);
-    setShowBatch(false);
-  }
-
   // Jobs shown in their own progress view are excluded from the dock to avoid
   // double-listing (the single active job, or every job in the on-screen batch).
   const hiddenJobIds = new Set<string>(
-    showBatch && activeBatch ? activeBatch.map((b) => b.jobId) : [],
+    screen.kind === "batch" && activeBatch ? activeBatch.map((b) => b.jobId) : [],
   );
-  if (showProgress && activeJob) hiddenJobIds.add(activeJob.id);
+  if (screen.kind === "job") hiddenJobIds.add(screen.job.id);
   const dockJobs = allJobs.filter((j) => !hiddenJobIds.has(j.id));
 
   const isSettings = view === "settings";
   // The main converter view is visible only when no progress/batch view nor
   // settings is showing; otherwise it's kept mounted but hidden (see <main>).
-  const showMain = !(showProgress && activeJob) && !showBatch && !isSettings;
+  const showMain = screen.kind === "converter" && !isSettings;
 
   return (
     <div className="h-screen bg-bg text-fg flex flex-col">
@@ -171,19 +122,19 @@ function AppShell() {
               opened from any screen; closing it (view → "main") falls back to
               the still-active batch / single job. */}
           {view === "settings" ? (
-            <SettingsPanel onBack={() => setView("main")} />
-          ) : showBatch && activeBatch ? (
+            <SettingsPanel onBack={() => setView("main")} encoders={encoders} />
+          ) : screen.kind === "batch" && activeBatch ? (
             <BatchProgress
               items={activeBatch}
-              onBack={backgroundBatch}
-              onConvertAnother={returnToConverter}
-              onKeepBack={returnKeepingClips}
+              onBack={returnToConverter}
+              onConvertAnother={closeBatch}
+              onKeepBack={closeBatchKeepingClips}
             />
-          ) : showProgress && activeJob ? (
+          ) : screen.kind === "job" ? (
             <JobProgress
-              jobId={activeJob.id}
-              outputPath={activeJob.outputPath}
-              inputMeta={activeJob.input}
+              jobId={screen.job.id}
+              outputPath={screen.job.outputPath}
+              inputMeta={screen.job.input}
               onBack={returnToConverter}
               onConvertAnother={returnToConverter}
               onKeepBack={returnKeepingClips}

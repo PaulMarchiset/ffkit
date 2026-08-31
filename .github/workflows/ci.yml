@@ -14,8 +14,11 @@ jobs:
         include:
           - platform: windows-latest
             triple: x86_64-pc-windows-msvc
-            ffmpeg-url: "https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-8.1.2-essentials_build.7z"
-            ffmpeg-bin: ffmpeg-8.1.2-essentials_build/bin
+            # Unversioned alias — always the current stable release, same as
+            # the macOS/Linux rows below. The archive's internal folder name
+            # still embeds the version (e.g. ffmpeg-9.0.1-essentials_build),
+            # so the extraction step below globs for it instead of hardcoding it.
+            ffmpeg-url: "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.7z"
             ext: ".exe"
           - platform: macos-latest
             triple: aarch64-apple-darwin
@@ -73,8 +76,9 @@ jobs:
           curl -L "${{ matrix.ffmpeg-url }}" -o ffmpeg-archive
           if [[ "${{ matrix.platform }}" == "windows-latest" ]]; then
             7z x ffmpeg-archive -o.
-            cp "${{ matrix.ffmpeg-bin }}/ffmpeg.exe" "src-tauri/binaries/ffmpeg-${{ matrix.triple }}.exe"
-            cp "${{ matrix.ffmpeg-bin }}/ffprobe.exe" "src-tauri/binaries/ffprobe-${{ matrix.triple }}.exe"
+            win_dir=$(ls -d ffmpeg-*-essentials_build)
+            cp "$win_dir/bin/ffmpeg.exe" "src-tauri/binaries/ffmpeg-${{ matrix.triple }}.exe"
+            cp "$win_dir/bin/ffprobe.exe" "src-tauri/binaries/ffprobe-${{ matrix.triple }}.exe"
           else
             tar -xf ffmpeg-archive
             cp "${{ matrix.ffmpeg-bin }}/ffmpeg" "src-tauri/binaries/ffmpeg-${{ matrix.triple }}"

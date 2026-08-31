@@ -54,53 +54,189 @@ Need precise control? Advanced mode gives you preset templates for common tasks 
 - **200+ formats.** If FFmpeg can read it, FFkit can read it — MP4, MKV, MOV, WebM, AVI, and far more.
 - **It's completely free.** No premium tier, no trial, no catch.
 
-**Most people should just [download FFkit from the official site](https://ffkit.paulmarchiset.me).** The rest of this README is for people who want to build it from source or contribute.
+**Most people should just [download FFkit from the official site](https://ffkit.paulmarchiset.me).** Everything below is for people who want to run it from source or contribute.
 
 ---
 
-## Building from source
+# Running FFkit from source
 
-FFkit is a [Tauri 2](https://v2.tauri.app/) app: a Rust backend with a React 19 + TypeScript + Tailwind v4 frontend. The FFmpeg binary ships as a sidecar, so it never interferes with any FFmpeg you may already have installed.
+FFkit is a [Tauri 2](https://v2.tauri.app/) app: a Rust backend with a React 19 + TypeScript + Tailwind v4 frontend. FFmpeg ships as a *sidecar* — a binary bundled inside the app — so it never touches, needs, or interferes with any FFmpeg already on your system.
 
-### Prerequisites
+Four steps. The only unusual one is step 3: we don't commit ~100 MB executables to git, so you bring your own FFmpeg.
 
-- **Node.js 20+** and **npm**
-- **Rust** (stable) — install via [rustup.rs](https://rustup.rs)
-- **FFmpeg / ffprobe binaries** in `src-tauri/binaries/` (see [Bundled binaries](#bundled-binaries) below — these are gitignored, so you supply your own)
-- On **Windows**, the [MSVC build tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) (included with Visual Studio 2019+)
-
-### Install, run, build
-
-```bash
-npm install        # use npm install, not npm ci (see note below)
-npm run tauri dev  # run in development
-npm run tauri build
+```
+1. Install the toolchain     Node + Rust + your platform's build tools
+2. Clone and npm install     the frontend
+3. Drop in FFmpeg            2 files into src-tauri/binaries/
+4. npm run tauri dev         the app opens
 ```
 
-Installers land in `src-tauri/target/release/bundle/`.
+---
 
-> **Why `npm install` and not `npm ci`?** The `@tailwindcss/oxide` WASM build pulls in some `@emnapi` optional dependencies that npm prunes from the lockfile on Windows, which makes `npm ci`'s strict check fail. `npm install` handles it gracefully.
+## Step 1 — Install the toolchain
 
-### Bundled binaries
+Everyone needs these two:
 
-FFkit ships FFmpeg and ffprobe as sidecars and never touches the system-installed version, by design. Drop the platform-specific binaries into `src-tauri/binaries/`, named with the exact target triple Tauri expects:
+- **Node.js 20 or newer** and npm — [nodejs.org](https://nodejs.org) (CI builds on Node 24)
+- **Rust, stable** — [rustup.rs](https://rustup.rs)
 
-| Platform | Files |
+Then the native build tools for your platform:
+
+**Windows** — the [MSVC build tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/), i.e. the "Desktop development with C++" workload. Already there if you have Visual Studio 2019+.
+
+**macOS** — the Xcode Command Line Tools:
+
+```bash
+xcode-select --install
+```
+
+**Linux** — WebKitGTK and friends (Debian/Ubuntu — the same list CI installs):
+
+```bash
+sudo apt-get update
+sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+```
+
+Sanity check — all three should print a version:
+
+```bash
+node -v && npm -v && cargo -V
+```
+
+## Step 2 — Clone and install the frontend
+
+```bash
+git clone https://github.com/PaulMarchiset/ffkit.git
+cd ffkit
+npm install
+```
+
+> **Use `npm install`, not `npm ci`.** The `@tailwindcss/oxide` WASM build pulls in `@emnapi` optional dependencies that npm prunes from the lockfile on Windows, which makes `npm ci`'s strict check fail. `npm install` handles it gracefully — CI does exactly the same thing.
+
+## Step 3 — Drop in FFmpeg
+
+`src-tauri/binaries/` is gitignored and starts empty. Tauri looks for **exact filenames** built from your target triple — one `ffmpeg`, one `ffprobe`:
+
+| Platform | The two files it expects |
 |---|---|
 | Windows x86-64 | `ffmpeg-x86_64-pc-windows-msvc.exe` · `ffprobe-x86_64-pc-windows-msvc.exe` |
-| macOS ARM | `ffmpeg-aarch64-apple-darwin` · `ffprobe-aarch64-apple-darwin` |
+| macOS Apple Silicon | `ffmpeg-aarch64-apple-darwin` · `ffprobe-aarch64-apple-darwin` |
 | macOS Intel | `ffmpeg-x86_64-apple-darwin` · `ffprobe-x86_64-apple-darwin` |
 | Linux x86-64 | `ffmpeg-x86_64-unknown-linux-gnu` · `ffprobe-x86_64-unknown-linux-gnu` |
 
-Where the CI gets them (so you can match it):
+Get a name wrong and the build still succeeds — it's the first conversion that fails. Copy-paste rather than type.
 
-- **Windows** — [gyan.dev](https://www.gyan.dev/ffmpeg/builds/), the `essentials_build` (GPL, pinned). Covers the codecs most people use — x264, x265, VP8/9, AAC, Opus. Swap `essentials` → `full` for the complete set.
-- **Linux** — [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds/releases), `ffmpeg-master-latest-linux64-gpl`
-- **macOS** — [evermeet.cx](https://evermeet.cx/ffmpeg/), the static GPL build
+Run the block for your platform from the repo root and you're done:
 
-The `binaries/` directory is gitignored, so every developer and CI runner supplies its own — we don't commit ~100 MB executables to git.
+<details open>
+<summary><strong>Windows</strong> — PowerShell</summary>
 
-### Project structure
+```powershell
+New-Item -ItemType Directory -Force src-tauri\binaries | Out-Null
+curl.exe -L https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip -o ffmpeg.zip
+Expand-Archive -Force ffmpeg.zip -DestinationPath ffmpeg-tmp
+$bin = (Get-ChildItem -Directory ffmpeg-tmp\ffmpeg-*-essentials_build).FullName + "\bin"
+Copy-Item "$bin\ffmpeg.exe"  src-tauri\binaries\ffmpeg-x86_64-pc-windows-msvc.exe
+Copy-Item "$bin\ffprobe.exe" src-tauri\binaries\ffprobe-x86_64-pc-windows-msvc.exe
+Remove-Item -Recurse -Force ffmpeg.zip, ffmpeg-tmp
+```
+
+`essentials` covers the codecs most people use — x264, x265, VP8/9, AAC, Opus. Swap it for `ffmpeg-release-full.zip` if you want everything.
+
+</details>
+
+<details>
+<summary><strong>macOS</strong> — Apple Silicon or Intel</summary>
+
+```bash
+mkdir -p src-tauri/binaries
+
+# Pick the triple that matches your Mac:
+TRIPLE=aarch64-apple-darwin      # Apple Silicon
+# TRIPLE=x86_64-apple-darwin     # Intel
+
+curl -L https://evermeet.cx/ffmpeg/getrelease/ffmpeg/zip  -o ffmpeg.zip
+curl -L https://evermeet.cx/ffmpeg/getrelease/ffprobe/zip -o ffprobe.zip
+unzip -o ffmpeg.zip && unzip -o ffprobe.zip
+mv ffmpeg  "src-tauri/binaries/ffmpeg-$TRIPLE"
+mv ffprobe "src-tauri/binaries/ffprobe-$TRIPLE"
+chmod +x src-tauri/binaries/ff*
+rm ffmpeg.zip ffprobe.zip
+```
+
+[evermeet.cx](https://evermeet.cx/ffmpeg/) and [osxexperts.net](https://www.osxexperts.net/) both serve static GPL builds — take the one matching your architecture. Since they're unsigned, Gatekeeper may need one `xattr -d com.apple.quarantine src-tauri/binaries/*` before the first run.
+
+</details>
+
+<details>
+<summary><strong>Linux</strong> — x86-64</summary>
+
+```bash
+mkdir -p src-tauri/binaries
+curl -L https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz -o ffmpeg.tar.xz
+tar -xf ffmpeg.tar.xz
+mv ffmpeg-master-latest-linux64-gpl/bin/ffmpeg  src-tauri/binaries/ffmpeg-x86_64-unknown-linux-gnu
+mv ffmpeg-master-latest-linux64-gpl/bin/ffprobe src-tauri/binaries/ffprobe-x86_64-unknown-linux-gnu
+chmod +x src-tauri/binaries/ff*
+rm -rf ffmpeg.tar.xz ffmpeg-master-latest-linux64-gpl
+```
+
+</details>
+
+Check your work — two files, both carrying your triple:
+
+```bash
+ls src-tauri/binaries
+```
+
+Any static GPL FFmpeg build works, as long as it has the usual encoders. The sources above are simply the ones CI pulls from, so matching them means matching the shipped app. More detail in [docs/bundled-binaries.md](docs/bundled-binaries.md).
+
+## Step 4 — Run it
+
+```bash
+npm run tauri dev
+```
+
+The first run compiles the entire Rust dependency tree — **expect 5–10 minutes and a warm laptop.** Every run after that is incremental and takes about a minute. Once the window is open, frontend edits hot-reload instantly; Rust edits trigger a quick recompile and relaunch.
+
+Working on UI only, no Rust needed?
+
+```bash
+npm run dev     # Vite alone, in your browser, on http://localhost:5173
+```
+
+Much faster, but anything crossing into Tauri — file dialogs, conversions, GPU probing — won't work. That's the trade.
+
+## Building installers
+
+```bash
+npm run tauri build
+```
+
+Output lands in `src-tauri/target/release/bundle/`: `.exe`/`.msi` on Windows, `.dmg` on macOS, `.deb`/`.rpm`/`.AppImage` on Linux. It's a release Rust build, so give it time. Tauri only builds for the machine you're on — the three-platform matrix lives in CI.
+
+## Running the tests
+
+| Command | What it does |
+|---|---|
+| `npm run build` | `tsc --noEmit` + `vite build`. The authoritative TypeScript check. |
+| `npm run test:unit` | Vitest — component and hook tests against a mocked Tauri IPC layer. |
+| `npm run test:e2e` | Playwright — screenshot suite across 6 browser × viewport projects. |
+
+Playwright serves a production build on port `4173`. If a stale preview server is still sitting there, it will happily reuse it and test yesterday's `dist/` — kill it before re-running.
+
+## When something goes wrong
+
+| Symptom | What's actually happening |
+|---|---|
+| `npm ci` fails on optional deps | Expected. Use `npm install` (see step 2). |
+| App opens, but every conversion fails instantly | The sidecar filenames don't match your triple. Re-check step 3. |
+| `error: linker 'cc' not found` (Linux) | Missing compiler — `sudo apt-get install build-essential`. |
+| Cryptic WebKit errors on Linux | Missing `libwebkit2gtk-4.1-dev`. Re-run the step 1 install. |
+| First build looks frozen | It isn't. Cold Rust builds are just slow — let it finish once. |
+| Playwright diffs make no sense | Stale server on `:4173`. Kill it, rebuild, re-run. |
+
+## Project structure
 
 ```
 ffkit/
@@ -110,17 +246,18 @@ ffkit/
 │   ├── App.tsx
 │   └── main.tsx
 ├── src-tauri/
-│   ├── binaries/            Bundled ffmpeg/ffprobe (gitignored — bring your own)
+│   ├── binaries/            ffmpeg/ffprobe sidecars (gitignored — bring your own)
 │   ├── src/
 │   │   ├── commands/        Tauri IPC commands
 │   │   ├── ffmpeg/          Process management, progress parsing, presets
 │   │   ├── state.rs         Shared app state
 │   │   └── lib.rs
 │   └── tauri.conf.json
+├── tests/                   Vitest + Playwright suites
 └── .github/workflows/       ci.yml + release.yml
 ```
 
-CI, releases, code signing, and the auto-updater are wired up in [`.github/workflows/`](.github/workflows/) (`ci.yml` builds and verifies across all three platforms; `release.yml` builds, signs, and publishes on a `v*` tag). Both are commented for anyone forking the project.
+CI, releases, code signing, and the auto-updater are wired up in [`.github/workflows/`](.github/workflows/): `ci.yml` builds and verifies across all three platforms, `release.yml` builds, signs, and publishes on a `v*` tag. Both are commented for anyone forking the project.
 
 ---
 

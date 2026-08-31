@@ -14,6 +14,7 @@ import type {
   Theme,
   LanguagePref,
   EncoderList,
+  GpuInfo,
 } from "@/lib/types";
 import { cn } from "@/lib/cn";
 import { Section } from "./ui/Section";
@@ -24,6 +25,9 @@ import { FeatherIcon, LuggageIcon, DiamondIcon } from "./icons/QualityIcons";
 import { ExternalLinkIcon } from "./icons/ExternalLinkIcon";
 import { PlaceholderHint } from "./PlaceholderHint";
 import { insertAtCaret } from "@/lib/caret";
+import { formatEncoderName } from "@/lib/encoderName";
+import { PILL_BASE } from "./ui/pill";
+import { formatGpuName } from "@/lib/gpuName";
 
 interface Props {
   onBack: () => void;
@@ -45,6 +49,10 @@ const THEME_SEGMENTS: { value: Theme; icon: React.ReactNode }[] = [
 ];
 
 const MIN_CONCURRENT = 1;
+// The CPU encoder the codec presets fall back to; the tag shown on "software"
+// and on "auto" when no GPU encoder survived detection.
+const SOFTWARE_ENCODER = "libx264";
+
 // Fallback ceiling while `encoders` hasn't loaded yet (or detection failed) —
 // matches the old fixed cap so nothing regresses before the async fetch
 // resolves. Once loaded, the real ceiling comes from `maxConcurrent` below.
@@ -54,11 +62,6 @@ const FALLBACK_MAX_CONCURRENT = 4;
 // coalesce into a single persist instead of writing on every keystroke.
 const AUTOSAVE_MS = 300;
 
-// GPU VRAM is reported in MB; round to a whole GB above 1024 for a figure
-// worth reading, otherwise keep MB precision (integrated GPUs, small values).
-function formatVram(mb: number): string {
-  return mb >= 1024 ? `${Math.round(mb / 1024)} GB` : `${mb} MB`;
-}
 
 export function SettingsPanel({ onBack, encoders }: Props) {
   const { t } = useTranslation();
@@ -153,28 +156,90 @@ export function SettingsPanel({ onBack, encoders }: Props) {
   // pinned instead of always deferring to auto's priority order. Backend
   // support for this already existed (`resolve_encoder_from` accepts any
   // known encoder name) — this just surfaces it.
+
+  // What "auto" will actually resolve to right now, so the option can say so
+  // instead of leaving the user guessing (bestH264 undefined once loaded =
+  // no usable GPU encoder, i.e. auto lands on libx264).
+  const autoEncoder = encoders?.available.find((e) => e.name === encoders.bestH264);
+  const autoDescription = autoEncoder
+    ? t("settings.hardwareAccel.autoResolved", { vendor: autoEncoder.vendor })
+    : encoders
+      ? t("settings.hardwareAccel.autoSoftware")
+      : t("settings.hardwareAccel.autoDescription");
+
   const hwAccelOptions = [
     {
       value: "auto",
       label: t("settings.hardwareAccel.auto"),
-      badge: t("settings.hardwareAccel.recommended"),
+      badge: t("settings.recommended"),
+      tag: encoders ? formatEncoderName(encoders.bestH264 ?? SOFTWARE_ENCODER) : undefined,
+      description: autoDescription,
     },
-    { value: "software", label: t("settings.hardwareAccel.software") },
+    {
+      value: "software",
+      label: t("settings.hardwareAccel.software"),
+      tag: formatEncoderName(SOFTWARE_ENCODER),
+      description: t("settings.hardwareAccel.softwareDescription"),
+    },
     ...(encoders?.available ?? [])
       .filter((e) => e.codec === "h264")
-      .map((e) => ({ value: e.name, label: `${e.vendor} (${e.name})` })),
+      .map((e) => ({
+        value: e.name,
+        label: e.vendor,
+        tag: formatEncoderName(e.name),
+        // Three cases, cheapest signal first: an encoder kept on detection
+        // alone (probe failed) is flagged as such; a probed one advertises
+        // whether decode also stays on the GPU.
+        description: !e.probed
+          ? t("settings.hardwareAccel.encoderUnprobed")
+          : e.decodeHwaccel
+            ? t("settings.hardwareAccel.encoderFullPipeline", { vendor: e.vendor })
+            : t("settings.hardwareAccel.encoderGpu", { vendor: e.vendor }),
+      })),
   ];
   const primaryGpu = encoders?.gpus.primary;
-  const otherGpuCount = (encoders?.gpus.gpus.length ?? 0) - (primaryGpu ? 1 : 0);
+  // `gpus.primary` is a serialized copy of one of `gpus.gpus`, so identity
+  // comparison never matches — dedupe on the name instead.
+  const otherGpus = (encoders?.gpus.gpus ?? []).filter((g) => g.name !== primaryGpu?.name);
+
+  // VRAM is reported in MB: round to whole GB past 1024 (integrated chips
+  // keep MB precision), and let the locale own the unit — "8 GB" / "8 Go".
+  function vramLabel(gpu: GpuInfo): string | null {
+    if (!gpu.memoryMb) return null;
+    return gpu.memoryMb >= 1024
+      ? t("settings.detectedGpu.vramGb", { size: Math.round(gpu.memoryMb / 1024) })
+      : t("settings.detectedGpu.vramMb", { size: gpu.memoryMb });
+  }
+
+  // Secondary adapters are named rather than counted: on a laptop the second
+  // GPU is the iGPU, and which chip encodes is exactly what the user wants.
+  function gpuLine(gpu: GpuInfo): string {
+    const name = formatGpuName(gpu);
+    return gpu.isIntegrated ? `${name} (${t("settings.detectedGpu.integrated")})` : name;
+  }
   const updateChannelOptions = [
-    { value: "stable", label: t("settings.updateChannel.stable") },
-    { value: "beta", label: t("settings.updateChannel.beta") },
+    {
+      value: "stable",
+      label: t("settings.updateChannel.stable"),
+      badge: t("settings.recommended"),
+      description: t("settings.updateChannel.stableDescription"),
+    },
+    {
+      value: "beta",
+      label: t("settings.updateChannel.beta"),
+      description: t("settings.updateChannel.betaDescription"),
+    },
   ];
   // Language names stay in their own language (convention); "System" is localized.
   const languageOptions = [
-    { value: "system", label: t("settings.language.system") },
-    { value: "en", label: "English" },
-    { value: "fr", label: "Français" },
+    {
+      value: "system",
+      label: t("settings.language.system"),
+      badge: t("settings.recommended"),
+      description: t("settings.language.systemDescription"),
+    },
+    { value: "en", label: "English", description: t("settings.language.enDescription") },
+    { value: "fr", label: "Français", description: t("settings.language.frDescription") },
   ];
 
   const updateBusy =
@@ -301,22 +366,32 @@ export function SettingsPanel({ onBack, encoders }: Props) {
           <Row
             label={t("settings.detectedGpu.label")}
             description={
-              primaryGpu
-                ? [
-                    `${primaryGpu.vendor.toUpperCase()} ${primaryGpu.name}`,
-                    primaryGpu.memoryMb ? formatVram(primaryGpu.memoryMb) : null,
-                    otherGpuCount > 0 ? t("settings.detectedGpu.more", { count: otherGpuCount }) : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")
-                : t("settings.detectedGpu.none")
+              primaryGpu ? (
+                <>
+                  <span className="block">
+                    {[formatGpuName(primaryGpu), vramLabel(primaryGpu)]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                  {otherGpus.length > 0 && (
+                    <span className="block mt-0.5 text-muted/70">
+                      + {otherGpus.map(gpuLine).join(" · ")}
+                    </span>
+                  )}
+                </>
+              ) : (
+                t("settings.detectedGpu.none")
+              )
             }
           >
             {primaryGpu?.isActiveHint && (
-              /* flex (not inline) + h-5 = the label's text-sm line height, so
-                 the badge sits exactly level with the "Detected GPU" line
-                 instead of riding the parent line box's baseline. */
-              <span className="flex items-center h-5 px-2 rounded-md text-xs leading-none text-accent bg-accent/10">
+              /* Same capsule geometry as the dropdown pills. The 2px lift is
+                 the counterpart of PILL_BASE's heavier top padding: without it
+                 the capsule's text sits below the "Detected GPU" line it is
+                 meant to be level with. A margin would be inert — a
+                 baseline-aligned inline box is positioned by its baseline, not
+                 its top edge — hence the relative offset. */
+              <span className={cn(PILL_BASE, "relative -top-0.5 text-badge-fg bg-badge-bg")}>
                 {t("settings.detectedGpu.active")}
               </span>
             )}

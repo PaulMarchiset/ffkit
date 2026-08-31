@@ -15,6 +15,11 @@
   --color-fg: #C0BFB5;
   --color-surface-2: #141412;
 
+  /* Accent capsule ("Recommended") — its own pair rather than accent/10, so the
+     chip keeps the exact mockup green in both themes. Light flips fg/bg. */
+  --color-badge-fg: #a1c184;
+  --color-badge-bg: #2c3d1c;
+
   /* P4: alpha-on-dark borders — exact alphas previously inlined as
      border-white/N. Utility names follow shadcn convention
      (border-border-soft, etc). bg-white/N kept untouched. */
@@ -59,6 +64,9 @@
 
   --color-bg: #f1f0ec;
   --color-fg: #232320;
+
+  --color-badge-fg: #2c3d1c;
+  --color-badge-bg: #d3e2bd;
 
   --color-border-subtle: rgb(0 0 0 / 5%);
   --color-border-soft:   rgb(0 0 0 / 7%);
@@ -159,6 +167,17 @@
 }
 .animate-star {
   animation: star-twinkle 2.8s ease-in-out infinite;
+}
+
+/* Staggered pulse for the update banner's "Installing" dots — each dot carries
+   its own animation-delay inline so the trio reads as a left-to-right wave
+   instead of blinking in unison. */
+@keyframes dot-pulse {
+  0%, 60%, 100% { opacity: 0.25; transform: translateY(0); }
+  30%           { opacity: 1;    transform: translateY(-2px); }
+}
+.animate-dot {
+  animation: dot-pulse 1.2s ease-in-out infinite;
 }
 
 @layer base {

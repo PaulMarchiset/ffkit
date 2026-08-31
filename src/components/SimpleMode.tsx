@@ -6,7 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { ChevronDown, ChevronUp, Plus } from "lucide-react";
+import { ChevronDown, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { FileDropZone } from "./FileDropZone";
 import { FileCard } from "./FileCard";
@@ -29,6 +29,40 @@ import type {
   JobSpec,
   Quality,
 } from "@/lib/types";
+
+/** Advanced panel timings, in ms. Fed to the transitions as an inline duration
+ *  rather than a `duration-*` class so these are the ONLY place the numbers
+ *  live: the unmount timer has to outlast the collapse, and a class that drifts
+ *  from the constant pulls the content out from under an animation still in
+ *  flight — which reads as the panel snapping shut halfway.
+ *  Closing is the slower of the two on purpose: a collapse played at the
+ *  expand's speed always feels more abrupt than it measures. */
+const ADVANCED_OPEN_MS = 600;
+const ADVANCED_CLOSE_MS = 600;
+/** Small margin so the unmount lands after the last painted frame, never on it. */
+const ADVANCED_UNMOUNT_MS = ADVANCED_CLOSE_MS + 60;
+/** How long the page takes to settle back up — it runs alongside the collapse,
+ *  not after it. Paced by the distance travelled: a fixed duration makes a long
+ *  climb race and a short one crawl. */
+function settleDuration(px: number) {
+  return Math.round(Math.min(1000, Math.max(350, px * 2.2)));
+}
+
+/** easeInOutCubic — the JS twin of the CSS ease-in-out the panel collapses on,
+ *  so the two motions share a shape and not just a start. */
+function easeInOut(p: number) {
+  return p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+}
+
+/** Nearest scrollable ancestor — the app's <main>, but found rather than
+ *  assumed so this keeps working if the shell is restructured. */
+function scrollParent(el: HTMLElement | null): HTMLElement | null {
+  for (let n = el?.parentElement ?? null; n; n = n.parentElement) {
+    const oy = getComputedStyle(n).overflowY;
+    if (oy === "auto" || oy === "scroll") return n;
+  }
+  return null;
+}
 
 interface Props {
   /** Called when a preset batch is started — drives the batch progress screen. */
@@ -70,6 +104,22 @@ export const SimpleMode = forwardRef<SimpleModeHandle, Props>(function SimpleMod
   // Conversion errors (the collection's own probe errors live on `selection`).
   const [error, setError] = useState<string | null>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
+  // Advanced is unmounted while closed (its command state is meant to be
+  // discarded), but a collapse needs something to animate against — so the
+  // panel outlives the toggle by one animation and is dropped after.
+  const [advancedMounted, setAdvancedMounted] = useState(false);
+  // Height of a throwaway spacer that stands in for the panel while it closes.
+  // Collapsing the panel shortens the document, and once scrollTop passes the
+  // new maximum the browser clamps it every frame — so from the bottom of the
+  // page the close doubles as a scroll upward, at whatever speed the panel
+  // happens to be shrinking. The spacer holds the document at its old height
+  // through the collapse (scroll frozen, nothing above the panel moves), then
+  // gives that height back on its own slower curve. It is only ever as tall as
+  // the scroll that would actually have been clamped, so from anywhere but the
+  // bottom of the page it stays at 0 and nothing changes.
+  const [settleHeight, setSettleHeight] = useState(0);
+  const settleRaf = useRef<number | null>(null);
+  const advancedRef = useRef<HTMLDivElement>(null);
 
   const namingPattern = settings?.outputNaming ?? "{name}_{quality}_ffkit";
 
@@ -110,6 +160,85 @@ export const SimpleMode = forwardRef<SimpleModeHandle, Props>(function SimpleMod
     setError(null);
   }, [selection.reset]);
   useImperativeHandle(ref, () => ({ reset: handleNewConversion }), [handleNewConversion]);
+
+  // Mounting has to land in the SAME commit as the toggle: mounting a frame
+  // later would leave the grid row already at 1fr, and the open would pop
+  // instead of animating.
+  function cancelSettle() {
+    if (settleRaf.current !== null) {
+      cancelAnimationFrame(settleRaf.current);
+      settleRaf.current = null;
+    }
+  }
+  useEffect(() => cancelSettle, []);
+
+  function toggleAdvanced() {
+    if (!showAdvanced) {
+      cancelSettle();
+      setSettleHeight(0);
+      setAdvancedMounted(true);
+      setShowAdvanced(true);
+      return;
+    }
+    startSettle();
+    setShowAdvanced(false);
+  }
+
+  /**
+   * Runs alongside the collapse. Shortening the document pulls scrollTop down
+   * with it once it passes the new maximum, so from the bottom of the page a
+   * close doubles as a scroll — at whatever rate the panel happens to be
+   * shrinking, which is not a rate anyone chose. The spacer holds the document
+   * at its old height for the whole collapse so that clamp never fires, and
+   * scrollTop is driven by hand instead. Driving it is what lets the two move
+   * *together*: left to the clamp, the scroll can only ever be a side effect of
+   * the panel's shrink.
+   */
+  function startSettle() {
+    const panel = advancedRef.current;
+    const scroller = scrollParent(panel);
+    if (!panel || !scroller) return;
+
+    const lost = panel.getBoundingClientRect().height;
+    // Room already below the viewport costs no scroll; only the rest moves.
+    const slack = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
+    const move = lost - slack;
+    if (move <= 0) return; // not near the bottom — nothing to absorb.
+
+    const from = scroller.scrollTop;
+    const to = Math.max(0, from - move);
+    // A few px over: sub-pixel layout against an integer scrollHeight would
+    // otherwise leave the clamp a pixel to nibble mid-collapse.
+    setSettleHeight(Math.ceil(move) + 4);
+
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      scroller.scrollTop = to;
+      setSettleHeight(0);
+      return;
+    }
+
+    const ms = settleDuration(move);
+    const t0 = performance.now();
+    const step = () => {
+      const progress = Math.min(1, (performance.now() - t0) / ms);
+      scroller.scrollTop = from + (to - from) * easeInOut(progress);
+      if (progress < 1) {
+        settleRaf.current = requestAnimationFrame(step);
+        return;
+      }
+      settleRaf.current = null;
+      // scrollTop has already arrived, so handing the height back costs no
+      // clamp and moves nothing.
+      setSettleHeight(0);
+    };
+    settleRaf.current = requestAnimationFrame(step);
+  }
+
+  useEffect(() => {
+    if (showAdvanced || !advancedMounted) return;
+    const id = window.setTimeout(() => setAdvancedMounted(false), ADVANCED_UNMOUNT_MS);
+    return () => window.clearTimeout(id);
+  }, [showAdvanced, advancedMounted]);
 
   // Stable add handler from the hook lets the drop subscription bind once.
   const dragging = useFileDrop({ onDrop: selection.addPaths });
@@ -226,6 +355,14 @@ export const SimpleMode = forwardRef<SimpleModeHandle, Props>(function SimpleMod
     }
   }
 
+  // Both directions share these, so the chevron, the height and the fade stay
+  // locked together. ease-out opens (leaves fast, settles in); ease-in-out
+  // closes, so the panel departs gently instead of being yanked away on the
+  // first frame — ease-out collapses at full speed from a standing start.
+  const advancedMs = showAdvanced ? ADVANCED_OPEN_MS : ADVANCED_CLOSE_MS;
+  const advancedEase = showAdvanced ? "ease-out" : "ease-in-out";
+  const advancedDuration = { transitionDuration: `${advancedMs}ms` };
+
   const hasFiles = files.length > 0;
   const advancedFile = files[0] ?? null;
   const advancedOutput = advancedFile
@@ -323,15 +460,19 @@ export const SimpleMode = forwardRef<SimpleModeHandle, Props>(function SimpleMod
           </div>
           <div className="flex justify-end">
             <button
-              onClick={() => setShowAdvanced((v) => !v)}
+              onClick={toggleAdvanced}
+              aria-expanded={showAdvanced}
               className="flex items-center gap-1 px-4 py-2 text-sm text-muted hover:text-fg transition-colors"
             >
               {t("common.advanced")}
-              {showAdvanced ? (
-                <ChevronUp className="w-3.5 h-3.5" />
-              ) : (
-                <ChevronDown className="w-3.5 h-3.5" />
-              )}
+              <ChevronDown
+                style={advancedDuration}
+                className={cn(
+                  "w-3.5 h-3.5 transition-transform motion-reduce:transition-none",
+                  advancedEase,
+                  showAdvanced && "rotate-180",
+                )}
+              />
             </button>
           </div>
         </div>
@@ -339,24 +480,63 @@ export const SimpleMode = forwardRef<SimpleModeHandle, Props>(function SimpleMod
         {hasFiles && shownError && <p className="text-sm text-red-400">{shownError}</p>}
       </div>
 
-      {showAdvanced && (
-        <div className="w-full rounded-2xl bg-surface overflow-hidden">
-          <div className="px-5 py-4">
-            {/* Advanced (raw) mode is single-file; it operates on the first file
-                in the list. Batching the raw path is a separate follow-up. */}
-            {files.length > 1 && (
-              <p className="mb-3 text-xs text-muted">
-                {t("batch.advancedSingleFile", { name: advancedFile?.name })}
-              </p>
+      {/* Animating a grid row from 0fr to 1fr is the one way to transition to a
+          height the content decides, with no measuring and no fixed max-height
+          to outgrow. The wrapper is always in the tree so both directions have
+          a starting value; -mt-6 cancels the gap this column sets while it
+          is closed (the inner mt-6 gives that spacing back, inside the clip). */}
+      <div
+        ref={advancedRef}
+        aria-hidden={!showAdvanced}
+        style={advancedDuration}
+        className={cn(
+          "-mt-6 grid w-full transition-[grid-template-rows] motion-reduce:transition-none",
+          advancedEase,
+          showAdvanced ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
+        )}
+      >
+        <div className="overflow-hidden">
+          <div
+            style={advancedDuration}
+            className={cn(
+              "mt-6 rounded-2xl bg-surface overflow-hidden transition-opacity motion-reduce:transition-none",
+              advancedEase,
+              // The fade rides the full collapse rather than finishing early:
+              // content that blinks out and leaves an empty box to shut is a
+              // good part of what made the close feel harsh.
+              showAdvanced ? "opacity-100" : "opacity-0",
             )}
-            <AdvancedMode
-              inputFile={advancedFile}
-              outputPath={advancedOutput}
-              onJobStart={onJobStart}
-            />
+          >
+            {advancedMounted && (
+              <div className="px-5 py-4">
+                {/* Advanced (raw) mode is single-file; it operates on the first
+                    file in the list. Batching the raw path is a separate
+                    follow-up. */}
+                {files.length > 1 && (
+                  <p className="mb-3 text-xs text-muted">
+                    {t("batch.advancedSingleFile", { name: advancedFile?.name })}
+                  </p>
+                )}
+                <AdvancedMode
+                  inputFile={advancedFile}
+                  outputPath={advancedOutput}
+                  onJobStart={onJobStart}
+                />
+              </div>
+            )}
           </div>
         </div>
-      )}
+      </div>
+
+      {/* The height borrowed for the collapse (see startSettle). It is a static
+          shim, never animated: the motion people see is scrollTop, driven on a
+          curve we picked. -mt-6 cancels this column's gap so that at 0 it costs
+          nothing, exactly like the panel above it. */}
+      <div
+        aria-hidden
+        style={{ height: settleHeight }}
+        className="-mt-6 w-full flex-shrink-0"
+      />
     </div>
   );
 });
